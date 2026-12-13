@@ -17,7 +17,8 @@ npm run build      # production build in dist/
 |---|---|---|
 | Throttle / brake | W / S (or ↑ / ↓) | RT / LT |
 | Steer | A / D (or ← / →) | Left stick |
-| Power turn (drift) | Hold right mouse or Shift | B or X |
+| Boost (limited, recharges) | Hold Shift | Y |
+| Power turn (drift) | Hold right mouse or F | B or X |
 | Jump | Space | A |
 | Ripline left / right | Hold Q / E | LB / RB |
 | Pick an upgrade after a lap | 1 / 2 / 3 | D-pad ← ↑ → |
@@ -32,7 +33,7 @@ Open the site on your phone and hold it sideways. When you tap **DROP IN**, the 
 
 - **Steer:** turn the phone like a steering wheel. The angle you're holding it at when you drop in counts as "straight".
 - **Gas:** automatic. Hold **BRAKE** to slow down.
-- **Buttons:** Q LINE and E LINE (hold to ripline), DRIFT, and JUMP.
+- **Buttons:** Q LINE and E LINE (hold to ripline), BOOST, DRIFT, and JUMP.
 - **Pause (II):** opens the menu, where you can switch between tilt and arrow-button steering, re-set the level, change tilt sensitivity, or invert tilt.
 - **Full screen:** in Safari, use Share → *Add to Home Screen* to play without the browser bar.
 - **Upgrades:** tap a card to pick it. Tap the leaderboard to switch boards.
@@ -48,6 +49,7 @@ Open the site on your phone and hold it sideways. When you tap **DROP IN**, the 
 - **Bounty:** Every lap you survive raises your bounty. Whoever wrecks you collects it.
 - **Death:** You lose your unbanked points and half your perks, then respawn just ahead.
 - **Upgrades:** After each lap, pick 1 of 3 cards: handling, speed, acceleration, defense, health, or ripline perks. They last until you die or the race ends.
+- **Boost:** Hold Shift for a burst of speed (+30% top speed, much faster acceleration). The tank holds 2.5 seconds of boost and refills in about 7 seconds once you let go. You need at least 20% in the tank to start a new boost.
 - **Loot:** Drive through the crystals on the track. Yellow gives a speed boost; green repairs your bike.
 - **Credits:** You keep 10% of your banked points as persistent credits, saved in the browser. They're for cosmetics later.
 - **Leaderboards:** Press Tab to switch between total score, best lap, and points per minute. The last two give late joiners something to compete for.

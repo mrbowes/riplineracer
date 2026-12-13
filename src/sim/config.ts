@@ -84,6 +84,16 @@ export const CONFIG = {
     deathPerkLoss: 'half' as 'none' | 'half' | 'all',
   },
 
+  /** Shift boost: limited tank that recharges. */
+  boost: {
+    capacity: 2.5,          // seconds of boost when full
+    rechargeTime: 7,        // seconds to refill from empty
+    rechargeDelay: 0.8,     // wait after you stop boosting before it refills
+    minToStart: 0.2,        // need this fraction of the tank to (re)start a boost
+    topSpeedMult: 1.3,
+    accelMult: 2.4,
+  },
+
   loot: {
     count: 10,
     respawnSeconds: 8,

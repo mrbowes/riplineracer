@@ -98,6 +98,10 @@ export class Hud {
     const speed = Math.hypot(me.vs, me.vd);
     $('h-speed').textContent = String(Math.round(speed * 3.6));
     $('h-health').style.width = `${Math.max(0, (me.health / me.stats.maxHealth) * 100)}%`;
+    const bb = $('h-boost');
+    bb.style.width = `${me.boostTank * 100}%`;
+    bb.classList.toggle('on', me.boosting);
+    bb.classList.toggle('low', !me.boosting && me.boostTank < CONFIG.boost.minToStart);
     this.ripUi('rip-q', me, -1);
     this.ripUi('rip-e', me, 1);
     this.offerUi(w, me);

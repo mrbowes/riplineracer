@@ -146,7 +146,7 @@ export class GameRenderer {
       this.rig.update(dt, {
         pos: fv.worldPos, velDir: fv.worldVelDir, up: fv.worldUp,
         speed: Math.hypot(focus.vs, focus.vd), topSpeed: focus.stats.topSpeed,
-        boosting: focus.boostTimer > 0, alive: focus.state === 'racing',
+        boosting: focus.boostTimer > 0 || focus.boosting, alive: focus.state === 'racing',
       });
     }
     this.env.update(time, this.rig.camera.position);

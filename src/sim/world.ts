@@ -59,7 +59,7 @@ export class World {
       id: this.nextId++, name, isBot, color,
       s, d, h: 0, vs: 0, vd: 0, vh: 0, heading: 0, grounded: true, prevS: s, prevD: d,
       state: 'racing', health: stats.maxHealth, upgrades, stats, rip: newRip(),
-      respawnTimer: 0, invulnTimer: CONFIG.combat.invulnTime, fallTimer: 0, boostTimer: 0, regenTimer: 0, regenRate: 0,
+      respawnTimer: 0, invulnTimer: CONFIG.combat.invulnTime, fallTimer: 0, boostTimer: 0, boostTank: 1, boosting: false, boostRecharge: 0, regenTimer: 0, regenRate: 0,
       laps: 0, lapStartTime: this.time, lastLapTime: 0, bestLap: 0, passedHalf: false,
       scoreBanked: 0, scoreUnbanked: 0, creditsEarned: 0, cleanStreak: 0, hitThisLap: false, lapsSinceDeath: 0,
       kills: 0, deaths: 0, joinTime: this.time, lastAttacker: null,
@@ -177,8 +177,20 @@ export class World {
   private drive(b: Bike, input: InputState, dt: number) {
     const C = CONFIG, st = b.stats;
     const speed = Math.hypot(b.vs, b.vd);
+    // shift boost: drains while held, refills after a short delay
+    const B = C.boost;
+    const canStart = b.boosting || b.boostTank >= B.minToStart;
+    b.boosting = input.boost && canStart && b.boostTank > 0;
+    if (b.boosting) {
+      b.boostTank = Math.max(0, b.boostTank - dt / B.capacity);
+      b.boostRecharge = B.rechargeDelay;
+    } else if (b.boostRecharge > 0) {
+      b.boostRecharge -= dt;
+    } else {
+      b.boostTank = Math.min(1, b.boostTank + dt / B.rechargeTime);
+    }
     const boosting = b.boostTimer > 0;
-    const top = st.topSpeed * (boosting ? C.loot.speedBoostMult : 1);
+    const top = st.topSpeed * (boosting ? C.loot.speedBoostMult : 1) * (b.boosting ? B.topSpeedMult : 1);
     const attached = b.rip.phase === 'attached';
     b.powerTurning = input.powerTurn && b.grounded && !attached;
 
@@ -199,9 +211,10 @@ export class World {
     if (vf > top) vf -= (vf - top) * C.bike.overspeedBleed * dt * (b.grounded ? 1 : 0.3);
 
     if (b.grounded) {
-      if (input.throttle > 0 && vf < top) {
-        const accel = st.accel * (boosting ? 1.5 : 1);
-        vf += accel * input.throttle * (1 - Math.max(0, vf) / top) * dt;
+      const throttle = b.boosting ? 1 : input.throttle;
+      if (throttle > 0 && vf < top) {
+        const accel = st.accel * (boosting ? 1.5 : 1) * (b.boosting ? B.accelMult : 1);
+        vf += accel * throttle * (1 - Math.max(0, vf) / top) * dt;
       }
       if (input.brake > 0) vf = Math.max(-15, vf - C.bike.brake * input.brake * dt);
       if (input.throttle === 0 && input.brake === 0) vf -= Math.sign(vf) * Math.min(Math.abs(vf), C.bike.coastDrag * dt);
@@ -374,6 +387,7 @@ export class World {
     v.lastAttacker = null;
     v.regenTimer = 0;
     v.boostTimer = 0;
+    v.boosting = false;
     // perk loss
     const mode = C.scoring.deathPerkLoss;
     if (mode === 'all') v.upgrades = [];
@@ -399,6 +413,7 @@ export class World {
     b.invulnTimer = CONFIG.combat.invulnTime;
     b.state = 'racing';
     b.rip = newRip();
+    b.boostTank = 1; b.boostRecharge = 0;
     this.events.push({ type: 'respawn', bike: b.id });
   }
 

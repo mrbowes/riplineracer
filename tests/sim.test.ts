@@ -5,6 +5,7 @@ import { World } from '../src/sim/world';
 import { BotBrain } from '../src/sim/bots';
 import { InputState, emptyInput } from '../src/sim/types';
 import { computeStats } from '../src/sim/upgrades';
+import { CONFIG } from '../src/sim/config';
 
 const track = new Track(trackDef as TrackDef);
 const DT = 1 / 60;
@@ -164,5 +165,26 @@ describe('world', () => {
     // target cuts it by jumping
     w.step(DT, new Map([[a.id, { ...emptyInput(), ripRight: true }], [t.id, { ...emptyInput(), jump: true }]]));
     expect(a.rip.phase).toBe('cooldown');
+  });
+});
+
+describe('boost', () => {
+  it('drains while held, speeds you up, then recharges', () => {
+    const w = new World(track, { seed: 1 });
+    const a = w.addBike('a', false, 0, 10, -5);
+    const b = w.addBike('b', false, 0, 10, 5);
+    a.vs = b.vs = 60; a.invulnTimer = b.invulnTimer = 0;
+    for (let i = 0; i < 90; i++) {
+      w.step(DT, new Map([[a.id, { ...emptyInput(), throttle: 1, boost: true }], [b.id, { ...emptyInput(), throttle: 1 }]]));
+    }
+    expect(a.vs).toBeGreaterThan(b.vs + 5);
+    expect(a.boostTank).toBeLessThan(0.5);
+    // hold until empty: boosting stops
+    for (let i = 0; i < 120; i++) w.step(DT, new Map([[a.id, { ...emptyInput(), throttle: 1, boost: true }]]));
+    expect(a.boostTank).toBeLessThan(CONFIG.boost.minToStart);
+    expect(a.boosting).toBe(false);
+    // release and wait: refills
+    for (let i = 0; i < 60 * 8; i++) w.step(DT, new Map([[a.id, { ...emptyInput(), throttle: 1 }]]));
+    expect(a.boostTank).toBe(1);
   });
 });

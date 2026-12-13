@@ -138,9 +138,9 @@ export class BikeView {
     this.lean.position.y = Math.abs(Math.sin(this.lean.rotation.z)) * -0.1;
 
     for (const w of this.wheels) w.rotation.x -= (speed / 0.45) * dt;
-    const boosting = b.boostTimer > 0;
-    const fl = boosting ? 2.6 + Math.random() * 0.8 : 0.4 + Math.random() * 0.3 + speed / 160;
-    this.flame.scale.set(boosting ? 1.6 : 1, fl, boosting ? 1.6 : 1);
+    const boosting = b.boostTimer > 0 || b.boosting;
+    const fl = boosting ? 1.7 + Math.random() * 0.6 : 0.4 + Math.random() * 0.3 + speed / 160;
+    this.flame.scale.set(boosting ? 1.25 : 1, fl, boosting ? 1.25 : 1);
     this.flame.position.z = 1.3 + fl / 2;
 
     this.model.visible = b.invulnTimer > 0 ? Math.floor(time * 16) % 2 === 0 : true;

@@ -247,6 +247,6 @@ export class Game {
     this.renderer.render(this.prev, alpha, dt, this.time, present);
     const me = this.playerId !== null ? this.world.bike(this.playerId) : undefined;
     this.hud.update(this.world, me, this.profile.credits);
-    if (me) this.audio.engine(Math.hypot(me.vs, me.vd), me.stats.topSpeed, me.boostTimer > 0, me.state === 'racing');
+    if (me) this.audio.engine(Math.hypot(me.vs, me.vd), me.stats.topSpeed, me.boostTimer > 0 || me.boosting, me.state === 'racing');
   }
 }

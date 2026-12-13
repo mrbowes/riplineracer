@@ -27,7 +27,7 @@ const KEY = 'riplineracer.touch.v1';
 const MAX_ANGLE = (28 * Math.PI) / 180;  // full lock at 28 degrees of wheel rotation
 const DEADZONE = (2.5 * Math.PI) / 180;
 
-type Btn = 'left' | 'right' | 'brake' | 'jump' | 'ripL' | 'ripR' | 'drift';
+type Btn = 'left' | 'right' | 'brake' | 'jump' | 'ripL' | 'ripR' | 'drift' | 'boost';
 
 export class TouchControls {
   settings: TouchSettings;

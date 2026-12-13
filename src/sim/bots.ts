@@ -72,6 +72,9 @@ export class BotBrain {
     const noise = (1 - this.p.precision) * (this.rng.next() - 0.5) * 0.6;
     inp.steer = clamp(err * 3 + noise, -1, 1);
     inp.throttle = 1;
+    // boost on straights when the tank is healthy
+    const curveAhead = Math.max(Math.abs(tr.curvatureAt(b.s + 40)), Math.abs(tr.curvatureAt(b.s + 90)));
+    if (b.grounded && curveAhead < 0.002 && Math.abs(err) < 0.15 && (b.boosting || b.boostTank > 0.7)) inp.boost = true;
     if (Math.abs(err) > 0.6) inp.powerTurn = true;
 
     // --- ripline plans ---

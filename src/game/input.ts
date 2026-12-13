@@ -1,10 +1,10 @@
 // Keyboard + mouse + gamepad -> InputState.
 //
 // Keyboard:  W/S or Up/Down = throttle/brake, A/D or Left/Right = steer,
-//            Space = jump, Q/E = ripline left/right (hold), Right mouse or Shift = power turn,
+//            Space = jump, Q/E = ripline left/right (hold), Shift = boost, Right mouse or F = power turn,
 //            1/2/3 = pick upgrade, Tab = cycle leaderboard, M = mute, Esc = menu
 // Gamepad:   left stick steer, RT throttle, LT brake, A jump, LB/RB ripline,
-//            B or X = power turn, D-pad left/up/right = pick upgrade 1/2/3
+//            B or X = power turn, Y = boost, D-pad left/up/right = pick upgrade 1/2/3
 
 import { InputState, emptyInput } from '../sim/types';
 import { TouchControls } from './touch';
@@ -60,7 +60,8 @@ export class Input {
     inp.throttle = this.k('KeyW', 'ArrowUp') ? 1 : 0;
     inp.brake = this.k('KeyS', 'ArrowDown') ? 1 : 0;
     inp.jump = this.k('Space');
-    inp.powerTurn = this.rightMouse || this.k('ShiftLeft', 'ShiftRight');
+    inp.powerTurn = this.rightMouse || this.k('KeyF');
+    inp.boost = this.k('ShiftLeft', 'ShiftRight');
     inp.ripLeft = this.k('KeyQ');
     inp.ripRight = this.k('KeyE');
     inp.pick = this.pickQueued;
@@ -80,6 +81,7 @@ export class Input {
       inp.ripLeft ||= t.isHeld('ripL');
       inp.ripRight ||= t.isHeld('ripR');
       inp.powerTurn ||= t.isHeld('drift');
+      inp.boost ||= t.isHeld('boost');
     }
 
     // gamepad (merged with keyboard)
@@ -96,6 +98,7 @@ export class Input {
       inp.ripLeft ||= b(4);
       inp.ripRight ||= b(5);
       inp.powerTurn ||= b(1) || b(2);
+      inp.boost ||= b(3);
       if (b(14)) inp.pick = 1; else if (b(12)) inp.pick = 2; else if (b(15)) inp.pick = 3;
       if (b(0) || v(7) > 0.2) this.onAny?.();
       break;

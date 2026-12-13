@@ -7,6 +7,7 @@ export interface InputState {
   brake: number;        // 0..1
   jump: boolean;
   powerTurn: boolean;
+  boost: boolean;       // held
   ripLeft: boolean;     // held
   ripRight: boolean;    // held
   /** 1-3 to choose an upgrade card, 0 = none */
@@ -14,7 +15,7 @@ export interface InputState {
 }
 
 export const emptyInput = (): InputState => ({
-  steer: 0, throttle: 0, brake: 0, jump: false, powerTurn: false, ripLeft: false, ripRight: false, pick: 0,
+  steer: 0, throttle: 0, brake: 0, jump: false, powerTurn: false, boost: false, ripLeft: false, ripRight: false, pick: 0,
 });
 
 /** Something a ripline can latch onto. Bike anchors are how player-tethering works. */
@@ -72,7 +73,10 @@ export interface Bike {
   respawnTimer: number;
   invulnTimer: number;
   fallTimer: number;
-  boostTimer: number;
+  boostTimer: number;      // loot speed boost
+  boostTank: number;       // 0..1 shift-boost meter
+  boosting: boolean;       // shift boost firing this tick
+  boostRecharge: number;   // delay before the tank refills
   regenTimer: number;
   regenRate: number;
 
