@@ -5,7 +5,6 @@ import { World } from '../src/sim/world';
 import { BotBrain } from '../src/sim/bots';
 import { InputState, emptyInput } from '../src/sim/types';
 import { computeStats } from '../src/sim/upgrades';
-import { CONFIG } from '../src/sim/config';
 
 const track = new Track(trackDef as TrackDef);
 const DT = 1 / 60;
@@ -101,7 +100,6 @@ describe('world', () => {
   });
 
   it('a connected line damages a rider who drives through it, not its owner', () => {
-    CONFIG.ripline.barriersEnabled = true;
     const w = new World(track, { seed: 1 });
     const s0 = 40;
     const owner = w.addBike('owner', false, 0, s0, -10);
@@ -121,22 +119,6 @@ describe('world', () => {
     expect(hit).toBe(true);
     expect(owner.health).toBe(ownerHp);
     expect(owner.scoreUnbanked).toBeGreaterThan(0);
-    CONFIG.ripline.barriersEnabled = false;
-  });
-
-  it('lines do no damage when barriers are disabled', () => {
-    const w = new World(track, { seed: 1 });
-    const owner = w.addBike('owner', false, 0, 40, -10);
-    const victim = w.addBike('victim', false, 0, 10, 0);
-    owner.invulnTimer = victim.invulnTimer = 0;
-    owner.vs = 30; victim.vs = 75;
-    for (let i = 0; i < 120; i++) {
-      w.step(DT, new Map([
-        [owner.id, { ...emptyInput(), throttle: 0.3, ripRight: true }],
-        [victim.id, { ...emptyInput(), throttle: 1 }],
-      ]));
-      for (const e of w.drainEvents()) expect(e.type === 'damage' && e.cause === 'line').toBe(false);
-    }
   });
 
   it('banks score on lap and offers 3 upgrades', () => {

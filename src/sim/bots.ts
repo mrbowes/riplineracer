@@ -90,7 +90,7 @@ export class BotBrain {
         }
       });
       // clothesline a rival right behind us
-      if (CONFIG.ripline.barriersEnabled && this.plan === 'none' && this.rng.next() < this.p.aggression * dt * 0.8) {
+      if (this.plan === 'none' && this.rng.next() < this.p.aggression * dt * 0.8) {
         const rival = w.bikes.find((o) => {
           if (o === b || o.state !== 'racing') return false;
           const behind = wrapDelta(o.s, b.s, L);
@@ -121,7 +121,7 @@ export class BotBrain {
     }
 
     // --- jump over enemy lines across our path ---
-    if (CONFIG.ripline.barriersEnabled && b.grounded && this.jumpCooldown <= 0) {
+    if (b.grounded && this.jumpCooldown <= 0) {
       for (const o of w.bikes) {
         if (o === b || o.rip.phase !== 'attached' || !o.rip.anchor) continue;
         const ap = w.anchorPos(o.rip.anchor);
