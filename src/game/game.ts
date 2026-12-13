@@ -162,6 +162,7 @@ export class Game {
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
+      this.input.pollPad(dt);
       if (!this.paused) this.frame(dt);
       requestAnimationFrame(loop);
     };
@@ -199,6 +200,10 @@ export class Game {
     }
     w.step(STEP, inputs);
     this.time += STEP;
+    if (this.playerId !== null) {
+      const me = w.bike(this.playerId);
+      this.input.syncRipline(!!me && (me.rip.phase === 'flying' || me.rip.phase === 'attached'));
+    }
     const events = w.drainEvents();
     this.dispatch(events);
 

@@ -3,8 +3,11 @@
 // Keyboard:  W/S or Up/Down = throttle/brake, A/D or Left/Right = steer,
 //            Space = jump, Q/E = ripline left/right (hold), Shift = boost, Right mouse or F = power turn,
 //            Left mouse = aimed ripline (hold), 1/2/3 = pick upgrade, Tab = cycle leaderboard, M = mute, Esc = menu
-// Gamepad:   left stick steer, RT throttle, LT brake, A jump, LB/RB ripline,
-//            B or X = power turn, Y = boost, D-pad left/up/right = pick upgrade 1/2/3
+// Gamepad (standard layout):
+//            left stick steer (and climb/dive when flying), right stick aims the ripline,
+//            X = aimed ripline, LB/RB = auto ripline left/right, RT throttle, LT brake,
+//            A jump, B power turn, Y boost, D-pad left/up/right = pick upgrade 1/2/3,
+//            Start = pause menu, Back/View = camera. In menus: A confirm, B back.
 
 import { InputState, emptyInput } from '../sim/types';
 import { TouchControls } from './touch';
@@ -24,6 +27,16 @@ export class Input {
   onCamera: (() => void) | null = null;
   onAny: (() => void) | null = null;
   touch: TouchControls | null = null;
+  onPadConfirm: (() => void) | null = null;
+  onPadBack: (() => void) | null = null;
+  /** true while the right stick is steering the aim reticle */
+  padAiming = false;
+  private padPrev: boolean[] = [];
+  private padAimHold = 0;
+  // toggle-mode latches for the ripline buttons
+  private rawPrev = { aim: false, left: false, right: false };
+  private latch = { aim: false, left: false, right: false };
+  private latchAge = 0;
   touchActive = false;
   /** Flight controls: W/S pitch, auto-thrust, Space air-brake. */
   flyMode = false;
@@ -65,10 +78,57 @@ export class Input {
       this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
       this.mouse.y = -((e.clientY / window.innerHeight) * 2 - 1);
       this.mouse.seen = true;
+      this.padAiming = false;
     });
   }
 
   private k(...codes: string[]) { return codes.some((c) => this.keys.has(c)); }
+
+  /**
+   * Toggle mode: once the line is gone (missed, snapped, wrecked), clear the
+   * latch so the next press fires again instead of "releasing" nothing.
+   */
+  syncRipline(lineActive: boolean) {
+    if (lineActive || this.latchAge < 3) return;
+    this.latch = { aim: false, left: false, right: false };
+  }
+
+  /**
+   * Per-frame gamepad work that must run even while paused: menu buttons and
+   * moving the aim reticle with the right stick.
+   */
+  pollPad(dt: number) {
+    const pads = navigator.getGamepads?.() ?? [];
+    const gp = pads.find((p) => !!p);
+    if (!gp) return;
+    const pressed = gp.buttons.map((b) => b.pressed);
+    const edge = (i: number) => pressed[i] && !this.padPrev[i];
+    if (edge(9)) this.onEscape?.();   // Start
+    if (edge(8)) this.onCamera?.();   // Back / View
+    if (edge(0)) this.onPadConfirm?.();
+    if (edge(1)) this.onPadBack?.();
+    this.padPrev = pressed;
+
+    // right stick = twin-stick style aim reticle
+    const rx = gp.axes[2] ?? 0, ry = gp.axes[3] ?? 0;
+    const mag = Math.hypot(rx, ry);
+    const k = Math.min(1, dt * 16);
+    if (mag > 0.2) {
+      this.padAiming = true;
+      this.padAimHold = 0.35;
+      this.mouse.x += (rx * 0.85 - this.mouse.x) * k;
+      this.mouse.y += (-ry * 0.75 + 0.1 - this.mouse.y) * k;
+      this.mouse.seen = true;
+    } else if (this.padAiming) {
+      // let go of the stick: reticle drifts back to just ahead of the bike
+      this.padAimHold -= dt;
+      if (this.padAimHold <= 0) {
+        this.mouse.x += (0 - this.mouse.x) * k;
+        this.mouse.y += (0.1 - this.mouse.y) * k;
+      }
+    }
+    if (gp.buttons[2]?.pressed && !this.padAiming) { this.padAiming = true; this.mouse.seen = true; this.mouse.x = 0; this.mouse.y = 0.1; }
+  }
 
   read(dt: number): InputState {
     const inp = emptyInput();
@@ -90,7 +150,7 @@ export class Input {
     inp.boost = this.k('ShiftLeft', 'ShiftRight');
     inp.ripLeft = this.k('KeyQ');
     inp.ripRight = this.k('KeyE');
-    // left mouse fires the aimed ripline (aim angles are filled in by Game)
+    // left mouse (or gamepad X) fires the aimed ripline (aim angles are filled in by Game)
     inp.aimFire = this.leftMouse && !this.touchActive;
     inp.pick = this.pickQueued;
     this.pickQueued = 0;
@@ -134,12 +194,24 @@ export class Input {
       if (this.flyMode && inp.brake > 0.2) inp.throttle = 0;
       inp.ripLeft ||= b(4);
       inp.ripRight ||= b(5);
-      inp.powerTurn ||= b(1) || b(2);
+      inp.aimFire ||= b(2);
+      inp.powerTurn ||= b(1);
       inp.boost ||= b(3);
       if (b(14)) inp.pick = 1; else if (b(12)) inp.pick = 2; else if (b(15)) inp.pick = 3;
       if (b(0) || v(7) > 0.2) this.onAny?.();
       break;
     }
+    // ripline buttons: hold (default) or toggle (press to latch, press again to let go)
+    if (this.settings.ripMode === 'toggle') {
+      const raw = { aim: inp.aimFire, left: inp.ripLeft, right: inp.ripRight };
+      for (const k of ['aim', 'left', 'right'] as const) {
+        if (raw[k] && !this.rawPrev[k]) { this.latch[k] = !this.latch[k]; this.latchAge = 0; }
+      }
+      this.rawPrev = raw;
+      this.latchAge++;
+      inp.aimFire = this.latch.aim; inp.ripLeft = this.latch.left; inp.ripRight = this.latch.right;
+    }
+
     if (this.flyMode && this.settings.invertPitch) inp.pitch = -inp.pitch;
     // X / Y sensitivity (applies to keyboard, gamepad and tilt alike)
     inp.steer = Math.max(-1, Math.min(1, inp.steer * this.settings.steerSens));

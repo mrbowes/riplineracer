@@ -19,6 +19,8 @@ export interface Settings {
   camera: CameraPreset;
   speedLines: boolean;
   palette: 'coastal' | 'neon';
+  /** Ripline buttons: hold to stay latched, or press once to latch / again to let go */
+  ripMode: 'hold' | 'toggle';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -32,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   camera: 'chase',
   speedLines: true,
   palette: 'coastal',
+  ripMode: 'hold',
 };
 
 type Show = 'all' | 'fly' | 'touch';
@@ -45,6 +48,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 export const SETTINGS_SCHEMA: SettingDef[] = [
   { key: 'steerSens', type: 'range', label: 'STEERING SENSITIVITY (X)', min: 0.3, max: 1.5, step: 0.05, show: 'all', fmt: pct },
   { key: 'pitchSens', type: 'range', label: 'CLIMB / DIVE SENSITIVITY (Y)', min: 0.3, max: 1.5, step: 0.05, show: 'fly', fmt: pct },
+  { key: 'ripMode', type: 'choice', label: 'RIPLINE BUTTON', options: [{ value: 'hold', label: 'HOLD TO STAY LATCHED' }, { value: 'toggle', label: 'TOGGLE (CLICK / CLICK)' }], show: 'all' },
   { key: 'steerResponse', type: 'range', label: 'KEYBOARD STEERING RESPONSE', min: 3, max: 20, step: 1, show: 'all', fmt: (v) => (v <= 5 ? `${v} · smooth` : v >= 14 ? `${v} · instant` : String(v)) },
   { key: 'invertPitch', type: 'toggle', label: 'CLIMB / DIVE', on: 'INVERTED (W / tilt back = dive)', off: 'NORMAL (W / tilt back = climb)', show: 'fly' },
   { key: 'tiltMode', type: 'choice', label: 'PHONE STEERING', options: [{ value: 'tilt', label: 'TILT' }, { value: 'buttons', label: 'BUTTONS' }], show: 'touch' },

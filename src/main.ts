@@ -133,6 +133,17 @@ async function boot() {
     if (menu.classList.contains('hidden')) openMenu(); else resume();
   };
   document.getElementById('menu-resume')!.addEventListener('click', resume);
+
+  // gamepad: A = drop in / resume, B = back out of settings / menu
+  game.input.onPadConfirm = () => {
+    if (panel.isOpen) return;
+    if (!start.classList.contains('hidden') && game.playerId === null) { go(); return; }
+    if (!menu.classList.contains('hidden')) resume();
+  };
+  game.input.onPadBack = () => {
+    if (panel.isOpen) { panel.close(); return; }
+    if (!menu.classList.contains('hidden')) resume();
+  };
   document.getElementById('menu-leave')!.addEventListener('click', leave);
   updateStatus();
   btn.addEventListener('click', go);

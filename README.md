@@ -18,15 +18,15 @@ npm run build      # production build in dist/
 | Throttle / brake | W / S (or ↑ / ↓) | RT / LT |
 | Steer | A / D (or ← / →) | Left stick |
 | Boost (limited, recharges) | Hold Shift | Y |
-| Power turn (drift) | Hold right mouse or F | B or X |
+| Power turn (drift) | Hold right mouse or F | B |
 | Jump | Space | A |
-| Ripline, aimed | Point with the mouse, hold left click | |
+| Ripline, aimed | Point with the mouse, hold left click | Aim with right stick, hold X |
 | Ripline, auto-aim left / right | Hold Q / E | LB / RB |
 | Pick an upgrade after a lap | 1 / 2 / 3 | D-pad ← ↑ → |
 | Cycle leaderboards | Tab | |
 | Mute | M | |
-| Pause menu / leave race | Esc | |
-| Cycle camera (Close / Chase / High / Far / Sky) | C, or Camera in the pause menu | |
+| Pause menu / leave race | Esc | Start (A resume, B back) |
+| Cycle camera (Close / Chase / High / Far / Sky) | C, or Camera in the pause menu | Back / View |
 
 ### Settings
 
@@ -34,6 +34,7 @@ Open **⚙** on the start screen, or **SETTINGS** in the pause menu (Esc / II). 
 
 - **Sensitivity:** steering (X) and climb/dive (Y). Both default to 75% and apply to keyboard, gamepad and tilt.
 - **Keyboard steering response:** how fast a held key reaches full turn.
+- **Ripline button:** hold to stay latched (default), or toggle (click to latch, click again to let go). Applies to mouse, Q/E and gamepad.
 - **Climb/dive direction:** normal or inverted.
 - **Phone:** tilt or arrow-button steering, invert tilt, and auto-gas.
 - **Display:** camera view, speed lines on/off, and color palette: **Coastal Pastel** (default) or **Neon Night**.
