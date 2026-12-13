@@ -119,7 +119,7 @@ body.touch .desk-hint { display: none; }
 .slider { display: flex; flex-direction: column; gap: 6px; font-family: var(--head); font-size: 10px; color: var(--cyan); }
 .slider input { width: 260px; }
 #touch-settings { display: flex; flex-direction: column; gap: 12px; }
-#touch-settings button { font-size: 11px; background: #2a1440; }
+#touch-settings button, .menu-buttons .setting { font-size: 11px; background: #2a1440; }
 
 /* compact HUD on phones */
 body.touch #hud { font-size: 16px; }

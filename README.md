@@ -24,6 +24,7 @@ npm run build      # production build in dist/
 | Cycle leaderboards | Tab | |
 | Mute | M | |
 | Pause menu / leave race | Esc | |
+| Cycle camera (Close / Chase / High / Far / Sky) | C, or Camera in the pause menu | |
 
 ### On a phone
 

@@ -3,6 +3,17 @@
 
 import * as THREE from 'three';
 
+/** Chase-camera presets, selectable in the pause menu (or C on keyboard). */
+export const CAMERA_PRESETS = {
+  close: { label: 'CLOSE', dist: 5.6, height: 1.9, lookUp: 1.0 },
+  chase: { label: 'CHASE', dist: 7.2, height: 2.9, lookUp: 1.0 },
+  high:  { label: 'HIGH', dist: 8.5, height: 4.3, lookUp: 0.6 },
+  far:   { label: 'FAR', dist: 11, height: 4.2, lookUp: 0.8 },
+  sky:   { label: 'SKY', dist: 12, height: 8, lookUp: 0 },
+} as const;
+export type CameraPreset = keyof typeof CAMERA_PRESETS;
+export const CAMERA_ORDER = Object.keys(CAMERA_PRESETS) as CameraPreset[];
+
 export interface CamTarget {
   pos: THREE.Vector3;
   velDir: THREE.Vector3;
@@ -26,6 +37,7 @@ export class CameraRig {
   private seeds: Float32Array;
   private N = 140;
   private snapped = false;
+  preset: CameraPreset = 'chase';
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(70, aspect, 0.3, 6000);
@@ -60,12 +72,13 @@ export class CameraRig {
       // direction follows velocity, smoothed so swings feel dramatic, not jittery
       if (sp > 2) this.dir.lerp(t.velDir, 1 - Math.exp(-6 * dt)).normalize();
       this.up.lerp(t.up, 1 - Math.exp(-5 * dt)).normalize();
-      const dist = 5.6 + ratio * 1.8;
-      const height = 1.9 + ratio * 0.3;
+      const P = CAMERA_PRESETS[this.preset];
+      const dist = P.dist + ratio * 1.8;
+      const height = P.height + ratio * 0.3;
       const desired = t.pos.clone().addScaledVector(this.dir, -dist).addScaledVector(this.up, height);
       if (!this.snapped) { this.pos.copy(desired); this.snapped = true; }
       this.pos.lerp(desired, 1 - Math.exp(-18 * dt));
-      this.look.copy(t.pos).addScaledVector(this.dir, 14).addScaledVector(this.up, 1.0);
+      this.look.copy(t.pos).addScaledVector(this.dir, 14).addScaledVector(this.up, P.lookUp);
     } else {
       this.look.lerp(t.pos, 1 - Math.exp(-4 * dt));
     }

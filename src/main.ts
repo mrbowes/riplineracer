@@ -2,6 +2,7 @@ import './ui/style.css';
 import { Assets } from './render/assets';
 import { Game, readParams } from './game/game';
 import { TouchControls, isTouchDevice } from './game/touch';
+import { CAMERA_ORDER, CAMERA_PRESETS, CameraPreset } from './render/camera';
 
 async function boot() {
   const params = readParams();
@@ -50,6 +51,26 @@ async function boot() {
     start.classList.remove('hidden');
   };
   if (touch) touch.onPause = () => { if (game.playerId !== null) openMenu(); };
+
+  // camera preset (saved)
+  const camBtn = document.getElementById('menu-camera')!;
+  const CAM_KEY = 'riplineracer.camera';
+  const setCamera = (p: CameraPreset) => {
+    game.renderer.rig.preset = p;
+    game.renderer.rig.snap();
+    camBtn.textContent = `CAMERA: ${CAMERA_PRESETS[p].label}`;
+    try { localStorage.setItem(CAM_KEY, p); } catch { /* ignore */ }
+  };
+  const nextCamera = () => setCamera(CAMERA_ORDER[(CAMERA_ORDER.indexOf(game.renderer.rig.preset) + 1) % CAMERA_ORDER.length]);
+  let savedCam: string | null = null;
+  try { savedCam = localStorage.getItem(CAM_KEY); } catch { /* ignore */ }
+  setCamera(savedCam && savedCam in CAMERA_PRESETS ? (savedCam as CameraPreset) : 'chase');
+  camBtn.addEventListener('click', () => {
+    nextCamera();
+    // show the new view behind the menu right away
+    game.paused = false; game.advance(1 / 60, true); game.paused = true;
+  });
+  game.input.onCamera = nextCamera;
 
   // menu: steering settings (phones)
   const steerBtn = document.getElementById('menu-steer')!;
