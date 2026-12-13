@@ -1,7 +1,7 @@
 // DOM heads-up display.
 
 import { World } from '../sim/world';
-import { Bike, GameEvent } from '../sim/types';
+import { Bike, GameEvent, RayHit } from '../sim/types';
 import { UPGRADES, UpgradeId } from '../sim/upgrades';
 import { CONFIG } from '../sim/config';
 
@@ -170,6 +170,28 @@ export class Hud {
       const pos = all.indexOf(r) + 1;
       return `<li class="${r.bike === me ? 'me' : ''}"><span><span class="pos">${pos}.</span> <span style="color:${hex(r.bike.color)}">${r.bike.name}</span></span><span>${r.label}</span></li>`;
     }).join('');
+  }
+
+  /** Mouse-aim crosshair: follows the cursor and says what a shot would latch onto. */
+  crosshair(w: World, me: Bike | undefined, aim: { active: boolean; preview: RayHit | null }, mouse: { x: number; y: number; seen: boolean }, enabled: boolean) {
+    const el = $('crosshair');
+    const on = enabled && !!me && me.state === 'racing' && aim.active && mouse.seen;
+    el.classList.toggle('hidden', !on);
+    document.body.classList.toggle('aiming', enabled && !!me);
+    if (!on || !me) return;
+    el.style.transform = `translate(${((mouse.x + 1) / 2) * window.innerWidth}px, ${((1 - mouse.y) / 2) * window.innerHeight}px)`;
+    const p = aim.preview;
+    el.classList.toggle('lock', !!p);
+    el.classList.toggle('rider', p?.kind === 'bike');
+    el.classList.toggle('busy', me.rip.phase !== 'ready');
+    const label = el.querySelector('.label') as HTMLElement;
+    let text = '';
+    if (p) {
+      const name = p.kind === 'bike' ? (w.bike((p.anchor as { id: number }).id)?.name ?? 'RIDER') : p.kind.toUpperCase();
+      text = `${name} ${Math.round(p.dist)}m`;
+    }
+    if (me.rip.phase === 'cooldown') text = `${me.rip.cooldown.toFixed(1)}s`;
+    if (label.textContent !== text) label.textContent = text;
   }
 
   showResults(w: World, nextIn: number) {

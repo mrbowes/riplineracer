@@ -14,10 +14,15 @@ export interface InputState {
   pick: number;
   /** Flight only: -1 (dive) .. 1 (climb) */
   pitch: number;
+  /** Mouse-aimed ripline: held to fire/stay latched */
+  aimFire: boolean;
+  /** Aim direction relative to the track at the rider: yaw (+ = right of track direction), pitch (+ = up) */
+  aimYaw: number;
+  aimPitch: number;
 }
 
 export const emptyInput = (): InputState => ({
-  steer: 0, throttle: 0, brake: 0, jump: false, powerTurn: false, boost: false, ripLeft: false, ripRight: false, pick: 0, pitch: 0,
+  steer: 0, throttle: 0, brake: 0, jump: false, powerTurn: false, boost: false, ripLeft: false, ripRight: false, pick: 0, pitch: 0, aimFire: false, aimYaw: 0, aimPitch: 0,
 });
 
 /** Something a ripline can latch onto. Bike anchors are how player-tethering works. */
@@ -31,6 +36,8 @@ export type RipPhase = 'ready' | 'flying' | 'attached' | 'cooldown';
 export interface RiplineState {
   phase: RipPhase;
   side: -1 | 1;
+  /** fired with the mouse (held with aimFire) rather than Q/E */
+  aimed: boolean;
   anchor: Anchor | null;
   /** projectile flight */
   flightTime: number;
@@ -123,6 +130,16 @@ export type GameEvent =
   | { type: 'launch'; bike: number }
   | { type: 'land'; bike: number; impact: number }
   | { type: 'respawn'; bike: number };
+
+/** Result of a ripline raycast through the real (curved) track. */
+export interface RayHit {
+  anchor: Anchor;
+  kind: 'pillar' | 'wall' | 'bike';
+  /** track-space hit point */
+  s: number; d: number; h: number;
+  /** distance from the ray origin */
+  dist: number;
+}
 
 export type DamageCause = 'wall' | 'pillar' | 'bike' | 'line';
 export type LootKind = 'speed' | 'health';

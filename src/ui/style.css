@@ -255,3 +255,15 @@ body.palette-coastal #touch-pause { background: rgba(63,86,102,0.55); border-col
 body.palette-coastal #lb-title { color: #ffd9c8; }
 body.palette-coastal #wrecked { background: rgba(232,118,109,0.2); }
 body.palette-coastal #wrecked .big { color: #fffaf2; text-shadow: 3px 3px 0 var(--red); }
+
+/* ---------------- aim crosshair ---------------- */
+body.aiming #game { cursor: none; }
+#crosshair { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 4; }
+#crosshair .ring { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border: 3px solid rgba(255,255,255,0.75); border-radius: 50%; box-shadow: 0 0 0 1px rgba(40,60,75,0.5); }
+#crosshair .dot { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; background: #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(40,60,75,0.6); }
+#crosshair .label { position: absolute; left: 22px; top: 10px; font-family: var(--head); font-size: 11px; white-space: nowrap; color: rgba(255,255,255,0.7); text-shadow: 1px 1px 0 rgba(0,0,0,0.6); }
+#crosshair.lock .ring { border-color: var(--cyan); box-shadow: 0 0 10px var(--cyan); width: 24px; height: 24px; left: -12px; top: -12px; }
+#crosshair.lock .label { color: var(--cyan); }
+#crosshair.rider .ring { border-color: var(--pink); box-shadow: 0 0 8px var(--pink); }
+#crosshair.rider .label { color: var(--pink); }
+#crosshair.busy .ring { border-style: dashed; opacity: 0.6; }

@@ -4,10 +4,10 @@
 import { CONFIG } from './config';
 import { Track } from './track';
 import {
-  Anchor, Bike, GameEvent, InputState, Loot, LootKind, RiplineState, DamageCause, emptyInput,
+  Anchor, Bike, GameEvent, InputState, Loot, LootKind, RiplineState, DamageCause, RayHit, emptyInput,
 } from './types';
 import { UPGRADES, UpgradeId, computeStats, rollOffer } from './upgrades';
-import { Rng, clamp, lerp, mod, projT, side2, wrapAngle, wrapDelta } from '../shared/math';
+import { Rng, V3, clamp, lerp, mod, projT, side2, wrapAngle, wrapDelta } from '../shared/math';
 
 export interface WorldOptions {
   seed?: number;
@@ -17,7 +17,7 @@ export interface WorldOptions {
 }
 
 const newRip = (): RiplineState => ({
-  phase: 'ready', side: 1, anchor: null, flightTime: 0, flightDuration: 0, ropeLen: 0, targetLen: 0,
+  phase: 'ready', side: 1, aimed: false, anchor: null, flightTime: 0, flightDuration: 0, ropeLen: 0, targetLen: 0,
   attachTime: 0, swept: 0, lastDir: [1, 0, 0], cooldown: 0, cooldownMax: 1, hitVictims: new Map(),
   prevAnchorS: 0, prevAnchorD: 0,
 });
@@ -471,12 +471,17 @@ export class World {
     const r = b.rip;
     const leftEdge = input.ripLeft && !b.prevInput.ripLeft;
     const rightEdge = input.ripRight && !b.prevInput.ripRight;
+    const aimEdge = input.aimFire && !b.prevInput.aimFire;
+    if (r.phase === 'ready' && aimEdge) {
+      this.fireRipAimed(b, input.aimYaw, input.aimPitch);
+      return;
+    }
     if (r.phase === 'ready' && (leftEdge || rightEdge)) {
       this.fireRip(b, leftEdge ? -1 : 1);
       return;
     }
     if (r.phase === 'flying' || r.phase === 'attached') {
-      const held = r.side < 0 ? input.ripLeft : input.ripRight;
+      const held = r.aimed ? input.aimFire : r.side < 0 ? input.ripLeft : input.ripRight;
       // tethered target can cut the line by jumping
       if (!held) this.releaseRip(b, true);
     }
@@ -529,9 +534,97 @@ export class World {
     return null;
   }
 
+  // ---------------------------------------------------------------- aimed ripline
+  /** World-space direction for an aim (yaw, pitch) relative to the track at s. */
+  aimDirection(s: number, yaw: number, pitch: number): V3 {
+    const f = this.track.frame(s);
+    const cp = Math.cos(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw), sp = Math.sin(pitch);
+    return {
+      x: f.tan.x * cp * cy + f.right.x * cp * sy + f.up.x * sp,
+      y: f.tan.y * cp * cy + f.right.y * cp * sy + f.up.y * sp,
+      z: f.tan.z * cp * cy + f.right.z * cp * sy + f.up.z * sp,
+    };
+  }
+
+  /** Where the line leaves the rider (a little above the seat). */
+  ripOrigin(b: Bike): V3 { return this.track.worldPoint(b.s, b.d, b.h + 1.0); }
+
+  /**
+   * March a ray through the real, curved track and report the first thing a
+   * ripline could latch onto: a pillar, a rider, or the wall. Hitting the road
+   * surface (or running out of range) is a miss.
+   */
+  raycast(origin: V3, dir: V3, maxDist: number, sGuess: number, ignoreId: number, hitRiders: boolean): RayHit | null {
+    const tr = this.track, L = tr.length, R = CONFIG.ripline;
+    let s = sGuess;
+    const step = 0.75;
+    for (let t = 0; t <= maxDist; t += step) {
+      const p = { x: origin.x + dir.x * t, y: origin.y + dir.y * t, z: origin.z + dir.z * t };
+      const q = tr.project(p, s);
+      s = q.s;
+      if (Math.hypot(q.d, q.h) > tr.halfWidth + 30) return null; // ray has left the track area
+      if (hitRiders) {
+        for (const o of this.bikes) {
+          if (o.id === ignoreId || o.state !== 'racing') continue;
+          const ds = wrapDelta(q.s, o.s, L);
+          if (Math.abs(ds) > 4) continue;
+          if (Math.hypot(ds, o.d - q.d, o.h + 0.8 - q.h) < R.aimRiderRadius) {
+            return { anchor: { kind: 'bike', id: o.id }, kind: 'bike', s: o.s, d: o.d, h: o.h, dist: t };
+          }
+        }
+      }
+      for (let i = 0; i < tr.pillars.length; i++) {
+        const pl = tr.pillars[i];
+        const ds = wrapDelta(pl.s, q.s, L);
+        if (Math.abs(ds) > pl.radius + 2) continue;
+        if (Math.hypot(ds, q.d - pl.d) < pl.radius + R.aimPillarMargin && (tr.tunnel || (q.h > -0.5 && q.h < pl.height))) {
+          return { anchor: { kind: 'pillar', index: i }, kind: 'pillar', s: pl.s, d: pl.d, h: q.h, dist: t };
+        }
+      }
+      if (tr.tunnel) {
+        const rad = tr.radiusAt(q.s), r = Math.hypot(q.d, q.h);
+        if (r >= rad) {
+          const k = (rad - 0.05) / r;
+          return { anchor: { kind: 'wall', s: q.s, d: q.d * k, h: q.h * k }, kind: 'wall', s: q.s, d: q.d * k, h: q.h * k, dist: t };
+        }
+      } else {
+        if (Math.abs(q.d) >= tr.halfWidth && q.h < 12) {
+          const d = Math.sign(q.d) * tr.halfWidth;
+          return { anchor: { kind: 'wall', s: q.s, d }, kind: 'wall', s: q.s, d, h: q.h, dist: t };
+        }
+        const g = tr.groundAt(q.s);
+        if (g !== null && q.h < g - 0.3) {
+          // grazing the road right next to the wall (e.g. the high side of a banked turn) still grabs the wall
+          if (Math.abs(q.d) > tr.halfWidth - 3) {
+            const d = Math.sign(q.d) * tr.halfWidth;
+            return { anchor: { kind: 'wall', s: q.s, d }, kind: 'wall', s: q.s, d, h: q.h, dist: t };
+          }
+          return null; // hit the road
+        }
+      }
+    }
+    return null;
+  }
+
+  protected fireRipAimed(b: Bike, yaw: number, pitch: number) {
+    const r = b.rip, R = CONFIG.ripline;
+    const dir = this.aimDirection(b.s, yaw, pitch);
+    const hit = this.raycast(this.ripOrigin(b), dir, b.stats.ripRange, b.s, b.id, R.aimHitsRiders || this.allowBikeAnchors);
+    r.aimed = true;
+    r.side = wrapAngle(yaw - b.heading) < 0 ? -1 : 1;
+    this.events.push({ type: 'ripFire', bike: b.id });
+    if (!hit) { this.missRip(b); return; }
+    r.phase = 'flying';
+    r.anchor = hit.anchor;
+    r.flightTime = 0;
+    r.flightDuration = hit.dist / R.projectileSpeed;
+    r.prevAnchorS = hit.s; r.prevAnchorD = hit.d;
+  }
+
   protected fireRip(b: Bike, side: -1 | 1) {
     const r = b.rip;
     r.side = side;
+    r.aimed = false;
     const found = this.findAnchor(b, side);
     this.events.push({ type: 'ripFire', bike: b.id });
     if (!found) {
@@ -559,7 +652,8 @@ export class World {
     r.targetLen =
       r.anchor.kind === 'pillar' ? Math.min(dist, this.mode === 'fly' ? CONFIG.fly.pillarSwingRadius : R.pillarSwingRadius)
       : r.anchor.kind === 'bike' ? Math.max(6, dist * R.bikeTetherRadiusFactor)
-      : dist; // walls don't reel: they're clotheslines / corner whips
+      : r.aimed ? Math.min(dist, Math.max(10, dist * R.aimWallReel)) // aimed wall shots pull you in a little
+      : dist; // Q/E wall lines don't reel: they're clotheslines / corner whips
     r.swept = 0;
     r.lastDir = [dx / (dist || 1), dy / (dist || 1), dz / (dist || 1)];
     r.hitVictims.clear();

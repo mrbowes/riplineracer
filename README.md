@@ -20,7 +20,8 @@ npm run build      # production build in dist/
 | Boost (limited, recharges) | Hold Shift | Y |
 | Power turn (drift) | Hold right mouse or F | B or X |
 | Jump | Space | A |
-| Ripline left / right | Hold Q / E | LB / RB |
+| Ripline, aimed | Point with the mouse, hold left click | |
+| Ripline, auto-aim left / right | Hold Q / E | LB / RB |
 | Pick an upgrade after a lap | 1 / 2 / 3 | D-pad ← ↑ → |
 | Cycle leaderboards | Tab | |
 | Mute | M | |
@@ -63,7 +64,8 @@ Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike thr
 
 ## How it plays
 
-- **Ripline:** Hold Q or E to fire a line at the best anchor on that side: a pillar first, otherwise the wall. Let go of the key to release it.
+- **Ripline:** Point with the mouse and hold **left click** to fire a line at whatever is under the crosshair: a wall, a pillar or a rider. The crosshair turns teal (pink for riders) and shows the distance when a shot will land. The shot travels through the real curved track, so on a turn you can aim ahead at the far wall and whip around the corner. Aimed wall lines reel in a little, pulling you along. Let go of the button to release.
+  - **Q / E** still auto-aim to the left or right (pillar first, otherwise the wall). On phone and gamepad, that's the ripline.
   - **Speed:** If you latch a pillar from far away, the line reels in and you swing faster around it. Releasing while you're pointed down-track gives you an extra boost ("WHIP!").
   - **Battle:** While your line is connected, it acts as a barrier. Anyone except you who drives through it takes heavy damage and slows down. Jump to clear enemy lines.
   - The line snaps after 4 seconds. After you release it, there's a 2-second cooldown.

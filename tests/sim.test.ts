@@ -230,3 +230,51 @@ describe('flight (underwater tunnel)', () => {
     expect(found?.anchor.h).toBeDefined();
   });
 });
+
+describe('mouse-aimed ripline', () => {
+  const aim = (_w: World, _b: { s: number }, x: { yaw: number; pitch: number }) => ({ ...emptyInput(), throttle: 1, aimFire: true, aimYaw: x.yaw, aimPitch: x.pitch });
+
+  it('shooting straight ahead on a curve hits the outside wall (real 3D geometry)', () => {
+    const w = new World(track, { seed: 1 });
+    // first turn starts after the 160m straight; sit at its start
+    const b = w.addBike('p', false, 0, 175, 0);
+    b.vs = 50;
+    const hit = w.raycast(w.ripOrigin(b), w.aimDirection(b.s, 0, 0.02), 65, b.s, b.id, true);
+    expect(hit?.kind).toBe('wall');
+    expect(hit!.d).toBeLessThan(0); // right turn -> straight ahead runs into the LEFT (outside) wall
+    for (let i = 0; i < 30; i++) w.step(DT, new Map([[b.id, aim(w, b, { yaw: 0, pitch: 0.02 })]]));
+    expect(b.rip.phase).toBe('attached');
+    expect(b.rip.aimed).toBe(true);
+    // releasing the mouse lets go
+    w.step(DT, new Map([[b.id, { ...emptyInput(), throttle: 1 }]]));
+    expect(b.rip.phase).toBe('cooldown');
+  });
+
+  it('aiming down at the road is a miss', () => {
+    const w = new World(track, { seed: 1 });
+    const b = w.addBike('p', false, 0, 20, 0);
+    w.step(DT, new Map([[b.id, aim(w, b, { yaw: 0, pitch: -0.3 })]]));
+    expect(b.rip.phase).toBe('cooldown');
+  });
+
+  it('an aimed shot latches onto a rider', () => {
+    const w = new World(track, { seed: 1 });
+    const a = w.addBike('a', false, 0, 20, -4);
+    const t = w.addBike('t', false, 0, 45, 4);
+    const yaw = Math.atan2(t.d - a.d, t.s - a.s);
+    const hit = w.raycast(w.ripOrigin(a), w.aimDirection(a.s, yaw, -0.005), 65, a.s, a.id, true);
+    expect(hit?.kind).toBe('bike');
+    for (let i = 0; i < 20; i++) w.step(DT, new Map([[a.id, aim(w, a, { yaw, pitch: -0.005 })]]));
+    expect(a.rip.anchor?.kind).toBe('bike');
+  });
+
+  it('works in the flight tube too', async () => {
+    const { FlyWorld } = await import('../src/sim/flyWorld');
+    const def = (await import('../src/content/tracks/abyss-run.json')).default as TrackDef;
+    const w = new FlyWorld(new Track(def), { seed: 1 });
+    const b = w.addBike('p', false, 0, 20, 0);
+    const hit = w.raycast(w.ripOrigin(b), w.aimDirection(b.s, 0.4, 0.4), 65, b.s, b.id, true);
+    expect(hit?.kind).toBe('wall');
+    expect(hit!.h).toBeGreaterThan(3);
+  });
+});

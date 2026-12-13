@@ -125,6 +125,25 @@ export class Track {
     };
   }
 
+  /**
+   * Track-space coordinates of a world point, searching near sGuess.
+   * Good for points near the track (used by ripline raycasts).
+   */
+  project(p: V3, sGuess: number): { s: number; d: number; h: number } {
+    let s = sGuess;
+    let f = this.frame(s);
+    // small steps so we slide along the nearby stretch instead of jumping to
+    // another part of the track that happens to line up
+    for (let i = 0; i < 8; i++) {
+      const step = v3dot(v3sub(p, f.pos), f.tan);
+      if (Math.abs(step) < 0.01) break;
+      s = mod(s + Math.max(-8, Math.min(8, step)), this.length);
+      f = this.frame(s);
+    }
+    const rel = v3sub(p, f.pos);
+    return { s, d: v3dot(rel, f.right), h: v3dot(rel, f.up) };
+  }
+
   curvatureAt(s: number) {
     const [a, b, t] = this.idx(s);
     return this.curv[a] + (this.curv[b] - this.curv[a]) * t;

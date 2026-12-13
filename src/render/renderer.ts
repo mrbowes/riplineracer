@@ -30,6 +30,7 @@ export class GameRenderer {
   private particles: Particles;
   private world!: World;
   focusId: number | null = null;
+  private aimMarker: THREE.Sprite;
   localId: number | null = null;
 
   constructor(private container: HTMLElement, private assets: Assets, world: World, private opts: RenderOptions) {
@@ -51,6 +52,16 @@ export class GameRenderer {
     this.composer.addPass(new OutputPass());
 
     this.particles = new Particles(this.scene);
+    // small ring showing exactly where an aimed ripline would latch
+    const cv = document.createElement('canvas'); cv.width = cv.height = 32;
+    const g = cv.getContext('2d')!;
+    g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.beginPath(); g.arc(16, 16, 12, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#ffffff'; g.fillRect(15, 15, 2, 2);
+    this.aimMarker = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
+    this.aimMarker.scale.set(1.6, 1.6, 1);
+    this.aimMarker.renderOrder = 10;
+    this.aimMarker.visible = false;
+    this.scene.add(this.aimMarker);
     this.trackGroup = buildTrackMesh(world.track, assets);
     this.scene.add(this.trackGroup);
     this.env = new Environment(this.scene, world.track, assets, opts.environment ?? world.track.def.environment);
@@ -62,6 +73,13 @@ export class GameRenderer {
 
     window.addEventListener('resize', () => this.resize());
     this.resize();
+  }
+
+  setAimMarker(p: { x: number; y: number; z: number } | null, rider: boolean) {
+    this.aimMarker.visible = !!p;
+    if (!p) return;
+    this.aimMarker.position.set(p.x, p.y, p.z);
+    (this.aimMarker.material as THREE.SpriteMaterial).color.setHex(rider ? 0xff8f80 : 0x8ff0e6);
   }
 
   /** Swap in a fresh World (new race) without rebuilding the static scene. */

@@ -18,6 +18,9 @@ import { Input } from './input';
 import { AudioManager } from '../audio/audio';
 import { loadProfile, saveProfile, Profile } from './profile';
 import { Rng } from '../shared/math';
+import * as THREE from 'three';
+import { RayHit } from '../sim/types';
+import { CONFIG as CFG } from '../sim/config';
 import { isTouchDevice } from './touch';
 
 export type GameMode = 'drive' | 'fly';
@@ -72,6 +75,8 @@ export class Game {
   private seed = 1;
   playerId: number | null = null;
   paused = false;
+  /** Current mouse aim (track-relative angles) + what a shot would hit right now */
+  aim: { yaw: number; pitch: number; preview: RayHit | null; active: boolean } = { yaw: 0, pitch: 0, preview: null, active: false };
 
   constructor(container: HTMLElement, assets: Assets, private params: GameParams) {
     this.track = new Track((params.mode === 'fly' ? abyssRun : neonLoop) as TrackDef);
@@ -183,6 +188,10 @@ export class Game {
     if (this.playerId !== null) {
       const me = w.bike(this.playerId);
       const human = this.input.read(STEP);
+      if (me && !this.input.touchActive) {
+        human.aimYaw = this.aim.yaw;
+        human.aimPitch = this.aim.pitch;
+      }
       if (me && this.autopilot) {
         const ai = this.autopilot.think(w, me, STEP);
         inputs.set(this.playerId, ai);
@@ -246,6 +255,43 @@ export class Game {
     if (wasPlaying) this.join(this.profile.name);
   }
 
+  /**
+   * Turn the mouse position into a ripline aim: cast from the camera through the
+   * cursor to find what's under it, then aim from the rider at that point.
+   */
+  private updateAim(id: number) {
+    const w = this.world, me = w.bike(id);
+    if (!me || me.state !== 'racing') { this.aim.active = false; this.aim.preview = null; return; }
+    const cam = this.renderer.rig.camera;
+    const m = this.input.mouse;
+    const v = new THREE.Vector3(m.x, m.y, 0.5).unproject(cam).sub(cam.position).normalize();
+    const camPos = { x: cam.position.x, y: cam.position.y, z: cam.position.z };
+    const camDir = { x: v.x, y: v.y, z: v.z };
+    const riders = CFG.ripline.aimHitsRiders || w.allowBikeAnchors;
+    const range = me.stats.ripRange;
+    const origin = w.ripOrigin(me);
+    // what's under the cursor (from the camera's point of view)
+    const under = w.raycast(camPos, camDir, range + 20, me.s, me.id, riders);
+    let dir: THREE.Vector3;
+    if (under) {
+      const p = w.track.worldPoint(under.s, under.d, under.kind === 'bike' ? under.h + 0.8 : under.h);
+      dir = new THREE.Vector3(p.x - origin.x, p.y - origin.y, p.z - origin.z).normalize();
+    } else {
+      // nothing under the cursor: aim where the camera ray would be ~range ahead
+      const p = new THREE.Vector3(camPos.x, camPos.y, camPos.z).addScaledVector(v, range);
+      dir = new THREE.Vector3(p.x - origin.x, p.y - origin.y, p.z - origin.z).normalize();
+    }
+    const f = w.track.frame(me.s);
+    const t = dir.x * f.tan.x + dir.y * f.tan.y + dir.z * f.tan.z;
+    const r = dir.x * f.right.x + dir.y * f.right.y + dir.z * f.right.z;
+    const u = dir.x * f.up.x + dir.y * f.up.y + dir.z * f.up.z;
+    this.aim.yaw = Math.atan2(r, t);
+    this.aim.pitch = Math.asin(Math.max(-1, Math.min(1, u)));
+    // what the shot would actually hit from the rider (shown on the crosshair)
+    this.aim.preview = w.raycast(origin, { x: dir.x, y: dir.y, z: dir.z }, range, me.s, me.id, riders);
+    this.aim.active = true;
+  }
+
   private draw(dt: number, present = true) {
     const alpha = this.acc / STEP;
     // spectating: follow the leader until the player drops in
@@ -256,6 +302,9 @@ export class Game {
     this.renderer.render(this.prev, alpha, dt, this.time, present);
     const me = this.playerId !== null ? this.world.bike(this.playerId) : undefined;
     this.hud.update(this.world, me, this.profile.credits);
+    if (me && !this.input.touchActive) this.updateAim(me.id);
+    this.hud.crosshair(this.world, me, this.aim, this.input.mouse, !this.input.touchActive);
+    this.renderer.setAimMarker(this.aim.active && this.aim.preview && me ? this.world.track.worldPoint(this.aim.preview.s, this.aim.preview.d, this.aim.preview.kind === 'bike' ? this.aim.preview.h + 0.8 : this.aim.preview.h) : null, this.aim.preview?.kind === 'bike');
     if (me) this.audio.engine(Math.hypot(me.vs, me.vd), me.stats.topSpeed, me.boostTimer > 0 || me.boosting, me.state === 'racing');
   }
 }

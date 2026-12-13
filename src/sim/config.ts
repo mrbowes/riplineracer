@@ -55,7 +55,14 @@ export const CONFIG = {
     barrierBaseDamage: 35,
     barrierSpeedDamage: 0.25,
     barrierSpeedKeep: 0.45,
-    /** Ripline-to-player. Built in, off by default; enable with ?bikeAnchors=1 */
+    /** Mouse-aimed shots: walls reel in to this fraction of the hit distance (min 10m) */
+    aimWallReel: 0.8,
+    /** Mouse-aimed shots can latch onto riders even when allowBikeAnchors is off */
+    aimHitsRiders: true,
+    /** Aim assist: how close the aim ray must pass to a rider / pillar edge (m) */
+    aimRiderRadius: 2.4,
+    aimPillarMargin: 0.6,
+    /** Ripline-to-player for Q/E auto-aim. Off by default; enable with ?bikeAnchors=1 */
     allowBikeAnchors: false,
   },
 

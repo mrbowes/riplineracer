@@ -2,7 +2,7 @@
 //
 // Keyboard:  W/S or Up/Down = throttle/brake, A/D or Left/Right = steer,
 //            Space = jump, Q/E = ripline left/right (hold), Shift = boost, Right mouse or F = power turn,
-//            1/2/3 = pick upgrade, Tab = cycle leaderboard, M = mute, Esc = menu
+//            Left mouse = aimed ripline (hold), 1/2/3 = pick upgrade, Tab = cycle leaderboard, M = mute, Esc = menu
 // Gamepad:   left stick steer, RT throttle, LT brake, A jump, LB/RB ripline,
 //            B or X = power turn, Y = boost, D-pad left/up/right = pick upgrade 1/2/3
 
@@ -13,6 +13,9 @@ import { DEFAULT_SETTINGS, Settings } from './settings';
 export class Input {
   private keys = new Set<string>();
   private rightMouse = false;
+  private leftMouse = false;
+  /** Mouse position in normalized device coords (-1..1), for ripline aiming */
+  readonly mouse = { x: 0, y: 0.15, seen: false };
   private smoothSteer = 0;
   private pickQueued = 0;
   onTab: (() => void) | null = null;
@@ -47,10 +50,22 @@ export class Input {
       this.onAny?.();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => { this.keys.clear(); this.rightMouse = false; });
+    window.addEventListener('blur', () => { this.keys.clear(); this.rightMouse = false; this.leftMouse = false; });
     target.addEventListener('contextmenu', (e) => e.preventDefault());
-    target.addEventListener('mousedown', (e) => { if (e.button === 2) this.rightMouse = true; this.onAny?.(); });
-    window.addEventListener('mouseup', (e) => { if (e.button === 2) this.rightMouse = false; });
+    target.addEventListener('mousedown', (e) => {
+      if (e.button === 2) this.rightMouse = true;
+      if (e.button === 0) this.leftMouse = true;
+      this.onAny?.();
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 2) this.rightMouse = false;
+      if (e.button === 0) this.leftMouse = false;
+    });
+    window.addEventListener('mousemove', (e) => {
+      this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      this.mouse.y = -((e.clientY / window.innerHeight) * 2 - 1);
+      this.mouse.seen = true;
+    });
   }
 
   private k(...codes: string[]) { return codes.some((c) => this.keys.has(c)); }
@@ -75,6 +90,8 @@ export class Input {
     inp.boost = this.k('ShiftLeft', 'ShiftRight');
     inp.ripLeft = this.k('KeyQ');
     inp.ripRight = this.k('KeyE');
+    // left mouse fires the aimed ripline (aim angles are filled in by Game)
+    inp.aimFire = this.leftMouse && !this.touchActive;
     inp.pick = this.pickQueued;
     this.pickQueued = 0;
 
