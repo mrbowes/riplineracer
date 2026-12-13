@@ -23,6 +23,7 @@ npm run build      # production build in dist/
 | Pick an upgrade after a lap | 1 / 2 / 3 | D-pad ← ↑ → |
 | Cycle leaderboards | Tab | |
 | Mute | M | |
+| Pause menu / leave race | Esc | |
 
 ## How it plays
 

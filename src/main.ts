@@ -16,13 +16,32 @@ async function boot() {
   nameInput.value = game.profileName;
   document.getElementById('loading')!.remove();
 
-  const mins = Math.ceil(game.world.raceRemaining / 60);
-  status.textContent = `Race in progress — ${game.world.bikes.length} riders on track — ${mins} min left`;
 
+  const start = document.getElementById('start')!;
+  const menu = document.getElementById('menu')!;
+  const updateStatus = () => {
+    const mins = Math.ceil(game.world.raceRemaining / 60);
+    status.textContent = `Race in progress — ${game.world.bikes.length} riders on track — ${mins} min left`;
+  };
   const go = () => {
-    document.getElementById('start')!.classList.add('hidden');
+    start.classList.add('hidden');
     game.join(nameInput.value.trim());
   };
+  const openMenu = () => { menu.classList.remove('hidden'); game.paused = true; };
+  const resume = () => { menu.classList.add('hidden'); game.paused = false; };
+  const leave = () => {
+    resume();
+    game.leave();
+    updateStatus();
+    start.classList.remove('hidden');
+  };
+  game.input.onEscape = () => {
+    if (game.playerId === null) return;
+    if (menu.classList.contains('hidden')) openMenu(); else resume();
+  };
+  document.getElementById('menu-resume')!.addEventListener('click', resume);
+  document.getElementById('menu-leave')!.addEventListener('click', leave);
+  updateStatus();
   btn.addEventListener('click', go);
   nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   if (params.autopilot) go();

@@ -127,6 +127,20 @@ export class Game {
     this.audio.start().catch(() => {});
   }
 
+  /** Leave the race and go back to spectating. */
+  leave() {
+    if (this.playerId === null) return;
+    this.world.removeBike(this.playerId);
+    this.prev.delete(this.playerId);
+    this.playerId = null;
+    this.autopilot = null;
+    this.renderer.localId = null;
+    this.renderer.focusId = this.world.bikes.find((b) => b.state === 'racing')?.id ?? null;
+    this.renderer.rig.snap();
+    this.hud.show(false);
+    this.audio.engine(0, 1, false, false);
+  }
+
   start() {
     this.last = performance.now();
     const loop = (now: number) => {

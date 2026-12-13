@@ -81,5 +81,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .tips { max-width: 760px; font-size: 20px; color: #ccc; text-align: left; }
 .tips b { color: var(--gold); }
 #loading { margin-top: 10px; color: #999; font-size: 20px; }
+.menu-buttons { display: flex; flex-direction: column; gap: 14px; margin: 10px 0 16px; }
+.screen .dim { color: #999; font-size: 20px; }
 #results-list { font-size: 26px; text-align: left; min-width: 420px; }
 #results-list li { display: flex; justify-content: space-between; }

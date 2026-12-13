@@ -2,7 +2,7 @@
 //
 // Keyboard:  W/S or Up/Down = throttle/brake, A/D or Left/Right = steer,
 //            Space = jump, Q/E = ripline left/right (hold), Right mouse or Shift = power turn,
-//            1/2/3 = pick upgrade, Tab = cycle leaderboard, M = mute
+//            1/2/3 = pick upgrade, Tab = cycle leaderboard, M = mute, Esc = menu
 // Gamepad:   left stick steer, RT throttle, LT brake, A jump, LB/RB ripline,
 //            B or X = power turn, D-pad left/up/right = pick upgrade 1/2/3
 
@@ -15,6 +15,7 @@ export class Input {
   private pickQueued = 0;
   onTab: (() => void) | null = null;
   onMute: (() => void) | null = null;
+  onEscape: (() => void) | null = null;
   onAny: (() => void) | null = null;
 
   constructor(target: HTMLElement) {
@@ -24,6 +25,7 @@ export class Input {
       if (!e.repeat) {
         if (e.code === 'Tab') this.onTab?.();
         if (e.code === 'KeyM') this.onMute?.();
+        if (e.code === 'Escape') this.onEscape?.();
         if (e.code === 'Digit1') this.pickQueued = 1;
         if (e.code === 'Digit2') this.pickQueued = 2;
         if (e.code === 'Digit3') this.pickQueued = 3;
