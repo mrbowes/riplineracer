@@ -35,8 +35,10 @@ export class TouchControls {
   tiltPermission: 'unknown' | 'granted' | 'denied' = 'unknown';
   private angle: number | null = null;      // current gravity angle in screen plane
   private neutral: number | null = null;
-  private tipAngle: number | null = null;    // how upright the screen is (flight pitch)
+  private tipAngle: number | null = null;    // signed forward/back tilt of the screen (flight pitch)
   private tipNeutral: number | null = null;
+  private tipSign = 1;                        // which way gravity's z points when held reclined
+  private gz = 0;
   private smoothedPitch = 0;
   private smoothed = 0;
   private held = new Map<Btn, Set<number>>();
@@ -91,7 +93,17 @@ export class TouchControls {
   }
 
   /** Make the current pose "straight ahead". */
-  calibrate() { this.neutral = this.angle; this.tipNeutral = this.tipAngle; this.smoothed = 0; this.smoothedPitch = 0; }
+  calibrate() {
+    this.neutral = this.angle;
+    this.setTipNeutral();
+    this.smoothed = 0; this.smoothedPitch = 0;
+  }
+
+  /** iOS and Android disagree on the sign of z, so learn it from how the phone is held now. */
+  private setTipNeutral() {
+    this.tipNeutral = this.tipAngle;
+    if (Math.abs(this.gz) > 1) this.tipSign = Math.sign(this.gz);
+  }
 
   private onMotion(e: DeviceMotionEvent) {
     const g = e.accelerationIncludingGravity;
@@ -103,9 +115,10 @@ export class TouchControls {
     // Rotating the phone clockwise (top edge to the right) increases this angle.
     this.angle = Math.atan2(gy, gx);
     if (this.neutral === null) this.neutral = this.angle;
-    // 0 = screen flat, 90deg = screen upright. Sign-convention independent.
-    this.tipAngle = Math.atan2(Math.hypot(gx, gy), Math.abs(e.accelerationIncludingGravity?.z ?? 0));
-    if (this.tipNeutral === null) this.tipNeutral = this.tipAngle;
+    // forward/back tilt; continuous through upright so it works however you hold it
+    this.gz = e.accelerationIncludingGravity?.z ?? 0;
+    this.tipAngle = Math.atan2(this.gz, Math.hypot(gx, gy));
+    if (this.tipNeutral === null) this.setTipNeutral();
   }
 
   /** Steering from tilt in [-1, 1], or null if tilt isn't usable. */
@@ -122,12 +135,13 @@ export class TouchControls {
     return this.smoothed;
   }
 
-  /** Flight pitch from tipping the phone: top edge toward you = climb. */
+  /** Flight pitch from tipping the phone: tilt it back = climb, point it down = dive. */
   tiltPitch(dt: number): number | null {
     if (this.settings.mode !== 'tilt' || this.tiltPermission === 'denied') return null;
     if (this.tipAngle === null || this.tipNeutral === null) return null;
-    // pulling the top edge toward you flattens the screen (smaller angle) = climb, like a yoke
-    const a = this.tipNeutral - this.tipAngle;
+    // tilt back (top edge toward you, screen more upright) = climb;
+    // point it down (top edge away, screen flatter) = dive
+    const a = this.tipSign * (this.tipNeutral - this.tipAngle);
     const mag = Math.max(0, Math.abs(a) - DEADZONE);
     let s = Math.sign(a) * Math.min(1, (mag / ((22 * Math.PI) / 180)) * this.settings.sensitivity);
     s = Math.sign(s) * Math.pow(Math.abs(s), 1.3);

@@ -41,7 +41,7 @@ async function boot() {
   const PITCH_KEY = 'riplineracer.invertPitch';
   const setPitch = (inv: boolean) => {
     game.input.invertPitch = inv;
-    pitchBtn.textContent = inv ? 'PITCH: W / PULL BACK = DIVE' : 'PITCH: W / PULL BACK = CLIMB';
+    pitchBtn.textContent = inv ? 'PITCH: W / TILT BACK = DIVE' : 'PITCH: W / TILT BACK = CLIMB';
     try { localStorage.setItem(PITCH_KEY, inv ? '1' : '0'); } catch { /* ignore */ }
   };
   let savedPitch = '0';

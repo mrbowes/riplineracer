@@ -45,7 +45,7 @@ Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike thr
 - **Movement:** you can steer up and down as well as left and right. Thrust is automatic.
   - **Keyboard:** W / S climb and dive, A / D steer, Space air-brakes.
   - **Gamepad:** the left stick does both.
-  - **Phone:** pull the top edge of the phone toward you to climb, push it away to dive.
+  - **Phone:** tilt the phone back to climb, point it down to dive.
   - **Flip it:** "PITCH" in the pause menu reverses the direction (flight-sim style).
 - **Ripline:** lines work in 3D. Columns run floor to ceiling, and wall lines hit the tube wall in the direction you're pointing. A connected line hurts anyone who flies within about 1.8 m of it, so fly around it.
 - **Same rules:** laps, scoring, boost, loot and upgrades all work as in bike mode.
