@@ -103,7 +103,7 @@ export const CONFIG = {
     gripMult: 0.85,         // a touch floatier than the bike
     curvePushMult: 0.6,
     lineHitRadius: 1.8,     // lines are thick energy cables underwater
-    pillarSwingRadius: 5,   // tighter swings: the tube is only ~24m across
+    pillarSwingRadius: 6.5, // tighter swings than the bike: the tube is ~32m across
   },
 
   loot: {

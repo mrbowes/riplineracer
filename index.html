@@ -87,13 +87,14 @@
     <div class="join">
       <input id="name" maxlength="12" placeholder="YOUR NAME" />
       <button id="drop-in">DROP IN</button>
+      <button id="open-settings" class="gear" aria-label="Settings">⚙</button>
     </div>
     <div class="controls touch-hint">
       <div><b>STEER</b> hold your phone sideways and turn it like a wheel</div>
       <div class="fly-only"><b>CLIMB / DIVE</b> tilt the phone back (top edge toward you) to climb, point it down to dive</div>
       <div><b>GAS</b> automatic — hold BRAKE to slow, BOOST for a burst</div>
       <div><b>Q / E LINE</b> hold to ripline</div>
-      <div><b>II</b> pause, steering &amp; tilt settings</div>
+      <div><b>II</b> pause &amp; settings (sensitivity, tilt, camera)</div>
     </div>
     <div class="controls desk-hint fly-only">
       <div><b>W / S</b> climb / dive</div>
@@ -128,17 +129,20 @@
     <h2>PAUSED</h2>
     <div class="menu-buttons">
       <button id="menu-resume">RESUME</button>
-      <button id="menu-camera" class="setting">CAMERA: CHASE</button>
-      <button id="menu-pitch" class="setting fly-only">PITCH: W / TILT BACK = CLIMB</button>
-      <div id="touch-settings" class="hidden">
-        <button id="menu-steer">STEERING: TILT</button>
-        <button id="menu-calibrate">SET LEVEL (hold phone straight)</button>
-        <label class="slider">TILT SENSITIVITY <input id="menu-sens" type="range" min="0.5" max="2" step="0.1" /></label>
-        <button id="menu-invert">INVERT TILT: OFF</button>
-      </div>
+      <button id="menu-settings" class="setting">SETTINGS</button>
+      <button id="menu-calibrate" class="setting touch-only">SET LEVEL (hold phone how you like)</button>
       <button id="menu-leave">LEAVE RACE</button>
     </div>
     <p class="dim">Esc to resume</p>
+  </div>
+
+  <div id="settings" class="screen hidden">
+    <h2>SETTINGS</h2>
+    <div id="settings-list"></div>
+    <div class="settings-actions">
+      <button id="settings-reset" class="setting">RESET DEFAULTS</button>
+      <button id="settings-back">BACK</button>
+    </div>
   </div>
 
   <div id="results" class="screen hidden">

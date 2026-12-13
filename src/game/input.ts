@@ -8,6 +8,7 @@
 
 import { InputState, emptyInput } from '../sim/types';
 import { TouchControls } from './touch';
+import { DEFAULT_SETTINGS, Settings } from './settings';
 
 export class Input {
   private keys = new Set<string>();
@@ -23,8 +24,8 @@ export class Input {
   touchActive = false;
   /** Flight controls: W/S pitch, auto-thrust, Space air-brake. */
   flyMode = false;
-  /** Flight: true = W dives (flight-sim style). */
-  invertPitch = false;
+  /** Shared, live settings object (sensitivity, inversion, ...). */
+  settings: Settings = { ...DEFAULT_SETTINGS };
 
   /** Pick an upgrade card (from a tap/click on the card). */
   queuePick(n: number) { this.pickQueued = n; }
@@ -58,7 +59,7 @@ export class Input {
     const inp = emptyInput();
     let steer = (this.k('KeyD', 'ArrowRight') ? 1 : 0) - (this.k('KeyA', 'ArrowLeft') ? 1 : 0);
     // keyboard steering ramps in over ~0.1s so taps are gentle
-    this.smoothSteer += (steer - this.smoothSteer) * Math.min(1, dt * 14);
+    this.smoothSteer += (steer - this.smoothSteer) * Math.min(1, dt * this.settings.steerResponse);
     if (steer === 0 && Math.abs(this.smoothSteer) < 0.05) this.smoothSteer = 0;
     inp.steer = this.smoothSteer;
     if (this.flyMode) {
@@ -92,7 +93,7 @@ export class Input {
       }
       const brake = t.isHeld('brake');
       if (brake) inp.brake = 1;
-      if (t.settings.autoGas && !brake) inp.throttle = 1;
+      if (this.settings.autoGas && !brake) inp.throttle = 1;
       inp.jump ||= t.isHeld('jump');
       inp.ripLeft ||= t.isHeld('ripL');
       inp.ripRight ||= t.isHeld('ripR');
@@ -122,7 +123,10 @@ export class Input {
       if (b(0) || v(7) > 0.2) this.onAny?.();
       break;
     }
-    if (this.flyMode && this.invertPitch) inp.pitch = -inp.pitch;
+    if (this.flyMode && this.settings.invertPitch) inp.pitch = -inp.pitch;
+    // X / Y sensitivity (applies to keyboard, gamepad and tilt alike)
+    inp.steer = Math.max(-1, Math.min(1, inp.steer * this.settings.steerSens));
+    inp.pitch = Math.max(-1, Math.min(1, inp.pitch * this.settings.pitchSens));
     return inp;
   }
 }

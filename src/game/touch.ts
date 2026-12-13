@@ -8,29 +8,22 @@
 // conventions differ by 180 degrees, which calibration cancels out).
 
 import { wrapAngle } from '../shared/math';
+import type { Settings } from './settings';
 
 export const isTouchDevice = () =>
   typeof window !== 'undefined' &&
   (('ontouchstart' in window) || navigator.maxTouchPoints > 0) &&
   window.matchMedia?.('(pointer: coarse)').matches;
 
-export type SteerMode = 'tilt' | 'buttons';
-
-export interface TouchSettings {
-  mode: SteerMode;
-  sensitivity: number;   // 0.5 .. 2
-  invert: boolean;
-  autoGas: boolean;
-}
-
-const KEY = 'riplineracer.touch.v1';
-const MAX_ANGLE = (28 * Math.PI) / 180;  // full lock at 28 degrees of wheel rotation
+// Full lock at 32 degrees of wheel rotation / 26 degrees of forward-back tilt.
+// Overall sensitivity is applied in Input (Settings: steerSens / pitchSens).
+const MAX_ANGLE = (32 * Math.PI) / 180;
+const MAX_TIP = (26 * Math.PI) / 180;
 const DEADZONE = (2.5 * Math.PI) / 180;
 
 type Btn = 'left' | 'right' | 'up' | 'down' | 'brake' | 'jump' | 'ripL' | 'ripR' | 'drift' | 'boost';
 
 export class TouchControls {
-  settings: TouchSettings;
   tiltAvailable = false;
   tiltPermission: 'unknown' | 'granted' | 'denied' = 'unknown';
   private angle: number | null = null;      // current gravity angle in screen plane
@@ -45,8 +38,7 @@ export class TouchControls {
   readonly root: HTMLElement;
   onPause: (() => void) | null = null;
 
-  constructor() {
-    this.settings = { mode: 'tilt', sensitivity: 1, invert: false, autoGas: true, ...this.load() };
+  constructor(readonly settings: Settings) {
     this.root = document.getElementById('touch')!;
     this.bindButtons();
     window.addEventListener('devicemotion', (e) => this.onMotion(e));
@@ -54,18 +46,13 @@ export class TouchControls {
     window.addEventListener('orientationchange', () => setTimeout(() => this.calibrate(), 400));
   }
 
-  private load(): Partial<TouchSettings> {
-    try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; }
-  }
-  save() { try { localStorage.setItem(KEY, JSON.stringify(this.settings)); } catch { /* ignore */ } }
-
   show(on: boolean) {
     this.root.classList.toggle('hidden', !on);
     this.applyMode();
   }
 
   applyMode() {
-    const useButtons = this.settings.mode === 'buttons' || this.tiltPermission === 'denied';
+    const useButtons = this.settings.tiltMode === 'buttons' || this.tiltPermission === 'denied';
     this.root.classList.toggle('buttons-mode', useButtons);
   }
 
@@ -123,12 +110,12 @@ export class TouchControls {
 
   /** Steering from tilt in [-1, 1], or null if tilt isn't usable. */
   tiltSteer(dt: number): number | null {
-    if (this.settings.mode !== 'tilt' || this.tiltPermission === 'denied') return null;
+    if (this.settings.tiltMode !== 'tilt' || this.tiltPermission === 'denied') return null;
     if (this.angle === null || this.neutral === null) return null;
     let a = wrapAngle(this.angle - this.neutral);
-    if (this.settings.invert) a = -a;
+    if (this.settings.invertTilt) a = -a;
     const mag = Math.max(0, Math.abs(a) - DEADZONE);
-    let s = Math.sign(a) * Math.min(1, (mag / (MAX_ANGLE - DEADZONE)) * this.settings.sensitivity);
+    let s = Math.sign(a) * Math.min(1, mag / (MAX_ANGLE - DEADZONE));
     // gentle curve: precise near center, full lock at the edges
     s = Math.sign(s) * Math.pow(Math.abs(s), 1.3);
     this.smoothed += (s - this.smoothed) * Math.min(1, dt * 18);
@@ -137,13 +124,13 @@ export class TouchControls {
 
   /** Flight pitch from tipping the phone: tilt it back = climb, point it down = dive. */
   tiltPitch(dt: number): number | null {
-    if (this.settings.mode !== 'tilt' || this.tiltPermission === 'denied') return null;
+    if (this.settings.tiltMode !== 'tilt' || this.tiltPermission === 'denied') return null;
     if (this.tipAngle === null || this.tipNeutral === null) return null;
     // tilt back (top edge toward you, screen more upright) = climb;
     // point it down (top edge away, screen flatter) = dive
     const a = this.tipSign * (this.tipNeutral - this.tipAngle);
     const mag = Math.max(0, Math.abs(a) - DEADZONE);
-    let s = Math.sign(a) * Math.min(1, (mag / ((22 * Math.PI) / 180)) * this.settings.sensitivity);
+    let s = Math.sign(a) * Math.min(1, mag / (MAX_TIP - DEADZONE));
     s = Math.sign(s) * Math.pow(Math.abs(s), 1.3);
     this.smoothedPitch += (s - this.smoothedPitch) * Math.min(1, dt * 18);
     return this.smoothedPitch;

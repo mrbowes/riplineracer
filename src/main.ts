@@ -2,7 +2,9 @@ import './ui/style.css';
 import { Assets } from './render/assets';
 import { Game, readParams } from './game/game';
 import { TouchControls, isTouchDevice } from './game/touch';
-import { CAMERA_ORDER, CAMERA_PRESETS, CameraPreset } from './render/camera';
+import { CAMERA_ORDER } from './render/camera';
+import { Settings, loadSettings, saveSettings } from './game/settings';
+import { SettingsPanel } from './ui/settingsPanel';
 
 async function boot() {
   const params = readParams();
@@ -36,27 +38,24 @@ async function boot() {
   (document.getElementById('mode-drive') as HTMLAnchorElement).href = '?' + rest;
   (document.getElementById('mode-fly') as HTMLAnchorElement).href = '?mode=fly' + (rest ? '&' + rest : '');
 
-  // flight pitch direction (saved)
-  const pitchBtn = document.getElementById('menu-pitch')!;
-  const PITCH_KEY = 'riplineracer.invertPitch';
-  const setPitch = (inv: boolean) => {
-    game.input.invertPitch = inv;
-    pitchBtn.textContent = inv ? 'PITCH: W / TILT BACK = DIVE' : 'PITCH: W / TILT BACK = CLIMB';
-    try { localStorage.setItem(PITCH_KEY, inv ? '1' : '0'); } catch { /* ignore */ }
+  // ---- settings (saved) ----
+  const settings = loadSettings();
+  const applySettings = (st: Settings) => {
+    game.input.settings = st;
+    if (game.renderer.rig.preset !== st.camera) { game.renderer.rig.preset = st.camera; game.renderer.rig.snap(); }
+    game.renderer.rig.speedLines = st.speedLines;
+    touch?.applyMode();
   };
-  let savedPitch = '0';
-  try { savedPitch = localStorage.getItem(PITCH_KEY) ?? '0'; } catch { /* ignore */ }
-  setPitch(savedPitch === '1');
-  pitchBtn.addEventListener('click', () => setPitch(!game.input.invertPitch));
 
   // ---- phone controls ----
-  const touch = isTouchDevice() ? new TouchControls() : null;
+  const touch = isTouchDevice() ? new TouchControls(settings) : null;
   if (touch) {
     document.body.classList.add('touch');
     game.input.touch = touch;
     game.input.touchActive = true;
-    document.getElementById('touch-settings')!.classList.remove('hidden');
   }
+  applySettings(settings);
+  const panel = new SettingsPanel(settings, applySettings);
 
   const go = () => {
     // iOS only shows the motion prompt for a direct tap, so ask before anything async
@@ -65,7 +64,7 @@ async function boot() {
     game.join(nameInput.value.trim());
     touch?.show(true);
   };
-  const openMenu = () => { menu.classList.remove('hidden'); game.paused = true; syncMenu(); };
+  const openMenu = () => { menu.classList.remove('hidden'); game.paused = true; };
   const resume = () => { menu.classList.add('hidden'); game.paused = false; };
   const leave = () => {
     resume();
@@ -76,46 +75,25 @@ async function boot() {
   };
   if (touch) touch.onPause = () => { if (game.playerId !== null) openMenu(); };
 
-  // camera preset (saved)
-  const camBtn = document.getElementById('menu-camera')!;
-  const CAM_KEY = 'riplineracer.camera';
-  const setCamera = (p: CameraPreset) => {
-    game.renderer.rig.preset = p;
-    game.renderer.rig.snap();
-    camBtn.textContent = `CAMERA: ${CAMERA_PRESETS[p].label}`;
-    try { localStorage.setItem(CAM_KEY, p); } catch { /* ignore */ }
+  // C cycles the camera; keep it in settings
+  game.input.onCamera = () => {
+    settings.camera = CAMERA_ORDER[(CAMERA_ORDER.indexOf(settings.camera) + 1) % CAMERA_ORDER.length];
+    saveSettings(settings); applySettings(settings); panel.refresh();
   };
-  const nextCamera = () => setCamera(CAMERA_ORDER[(CAMERA_ORDER.indexOf(game.renderer.rig.preset) + 1) % CAMERA_ORDER.length]);
-  let savedCam: string | null = null;
-  try { savedCam = localStorage.getItem(CAM_KEY); } catch { /* ignore */ }
-  setCamera(savedCam && savedCam in CAMERA_PRESETS ? (savedCam as CameraPreset) : 'chase');
-  camBtn.addEventListener('click', () => {
-    nextCamera();
-    // show the new view behind the menu right away
-    game.paused = false; game.advance(1 / 60, true); game.paused = true;
-  });
-  game.input.onCamera = nextCamera;
 
-  // menu: steering settings (phones)
-  const steerBtn = document.getElementById('menu-steer')!;
-  const invertBtn = document.getElementById('menu-invert')!;
-  const sens = document.getElementById('menu-sens') as HTMLInputElement;
-  const syncMenu = () => {
-    if (!touch) return;
-    const denied = touch.tiltPermission === 'denied';
-    steerBtn.textContent = denied ? 'STEERING: BUTTONS (motion access denied)' : `STEERING: ${touch.settings.mode === 'tilt' ? 'TILT' : 'BUTTONS'}`;
-    invertBtn.textContent = `INVERT TILT: ${touch.settings.invert ? 'ON' : 'OFF'}`;
-    sens.value = String(touch.settings.sensitivity);
-  };
-  steerBtn.addEventListener('click', () => {
-    if (!touch) return;
-    if (touch.tiltPermission === 'denied') { touch.requestPermission().then(syncMenu); return; }
-    touch.settings.mode = touch.settings.mode === 'tilt' ? 'buttons' : 'tilt';
-    touch.save(); touch.applyMode(); syncMenu();
+  // pause menu -> settings; start screen gear -> settings
+  document.getElementById('menu-settings')!.addEventListener('click', () => {
+    menu.classList.add('hidden');
+    panel.open(() => { menu.classList.remove('hidden'); });
+  });
+  document.getElementById('open-settings')!.addEventListener('click', () => {
+    start.classList.add('hidden');
+    panel.open(() => start.classList.remove('hidden'));
   });
   document.getElementById('menu-calibrate')!.addEventListener('click', () => { touch?.calibrate(); resume(); });
-  invertBtn.addEventListener('click', () => { if (!touch) return; touch.settings.invert = !touch.settings.invert; touch.save(); syncMenu(); });
-  sens.addEventListener('input', () => { if (!touch) return; touch.settings.sensitivity = Number(sens.value); touch.save(); });
+  // preview camera changes behind the pause menu
+  const previewFrame = () => { if (game.paused) { game.paused = false; game.advance(1 / 60, true); game.paused = true; } };
+  document.getElementById('settings-list')!.addEventListener('click', previewFrame);
 
   // tap/click an upgrade card to pick it; tap the leaderboard to switch boards
   document.getElementById('offer-cards')!.addEventListener('pointerdown', (e) => {
@@ -141,6 +119,7 @@ async function boot() {
     requestAnimationFrame(tick);
   }
   game.input.onEscape = () => {
+    if (panel.isOpen) { panel.close(); return; }
     if (game.playerId === null) return;
     if (menu.classList.contains('hidden')) openMenu(); else resume();
   };

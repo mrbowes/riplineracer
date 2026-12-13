@@ -38,6 +38,7 @@ export class CameraRig {
   private N = 70;
   private snapped = false;
   preset: CameraPreset = 'chase';
+  speedLines = true;
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(70, aspect, 0.3, 6000);
@@ -99,7 +100,7 @@ export class CameraRig {
 
     // speed lines in camera space
     const mat = this.lines.material as THREE.LineBasicMaterial;
-    mat.opacity = Math.max(0, Math.min(0.3, (ratio - 0.7) * 0.9)) + (t.boosting ? 0.12 : 0);
+    mat.opacity = this.speedLines ? Math.max(0, Math.min(0.3, (ratio - 0.7) * 0.9)) + (t.boosting ? 0.12 : 0) : 0;
     const move = sp * 1.6 * dt;
     const len = 0.3 + sp * 0.035;
     for (let i = 0; i < this.N; i++) {

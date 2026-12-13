@@ -186,3 +186,25 @@ body.fly #touch.buttons-mode .pitchbtn { display: flex !important; }
 body.fly #touch.buttons-mode .tleft { grid-template-areas: "rip drift" "brake brake" "l r" "u d"; }
 body.fly #touch.buttons-mode [data-btn="up"] { grid-area: u; } body.fly #touch.buttons-mode [data-btn="down"] { grid-area: d; }
 body.touch .modes .mode { font-size: 10px; padding: 6px 10px; }
+
+/* ---------------- settings ---------------- */
+#settings { z-index: 30; justify-content: flex-start; overflow-y: auto; touch-action: pan-y; }
+#settings h2 { margin: 10px 0; }
+#settings-list { width: min(620px, 94vw); display: flex; flex-direction: column; gap: 10px; }
+.set-row { display: flex; flex-direction: column; gap: 6px; text-align: left; background: rgba(10,4,20,0.6); border: 1px solid rgba(107,243,255,0.3); padding: 8px 12px; }
+.set-label { font-family: var(--head); font-size: 10px; color: var(--cyan); display: flex; justify-content: space-between; }
+.set-val { color: var(--gold); }
+.set-row input[type=range] { width: 100%; accent-color: var(--pink); height: 28px; }
+.set-row button, .seg button { font-family: var(--head); font-size: 10px; padding: 8px 10px; background: #2a1440; color: #fff; border: 1px solid #555; cursor: pointer; box-shadow: none; }
+.set-row > button.on { border-color: var(--pink); }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button.on { background: var(--pink); border-color: var(--pink); }
+.settings-actions { display: flex; gap: 12px; margin: 14px 0 20px; }
+.fly-only-row { display: none; }
+body.fly .fly-only-row { display: flex; }
+.touch-only-row, .touch-only { display: none !important; }
+body.touch .touch-only-row { display: flex !important; }
+body.touch .menu-buttons .touch-only { display: block !important; }
+.join .gear { padding: 12px 16px; background: #2a1440; font-size: 18px; }
+body.touch #settings-list { gap: 6px; }
+body.touch .set-row { padding: 6px 10px; }

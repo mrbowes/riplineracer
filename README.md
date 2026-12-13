@@ -27,6 +27,17 @@ npm run build      # production build in dist/
 | Pause menu / leave race | Esc | |
 | Cycle camera (Close / Chase / High / Far / Sky) | C, or Camera in the pause menu | |
 
+### Settings
+
+Open **⚙** on the start screen, or **SETTINGS** in the pause menu (Esc / II). Your choices are saved in the browser.
+
+- **Sensitivity:** steering (X) and climb/dive (Y). Both default to 75% and apply to keyboard, gamepad and tilt.
+- **Keyboard steering response:** how fast a held key reaches full turn.
+- **Climb/dive direction:** normal or inverted.
+- **Phone:** tilt or arrow-button steering, invert tilt, and auto-gas.
+- **Display:** camera view and speed lines on/off.
+- **Reset defaults** puts everything back.
+
 ### On a phone
 
 Open the site on your phone and hold it sideways. When you tap **DROP IN**, the browser asks for motion access: allow it.
@@ -34,7 +45,7 @@ Open the site on your phone and hold it sideways. When you tap **DROP IN**, the 
 - **Steer:** turn the phone like a steering wheel. The angle you're holding it at when you drop in counts as "straight".
 - **Gas:** automatic. Hold **BRAKE** to slow down.
 - **Buttons:** Q LINE and E LINE (hold to ripline), BOOST, DRIFT, and JUMP.
-- **Pause (II):** opens the menu, where you can switch between tilt and arrow-button steering, re-set the level, change tilt sensitivity, or invert tilt.
+- **Pause (II):** opens the menu, with SET LEVEL (re-centers tilt) and SETTINGS.
 - **Full screen:** in Safari, use Share → *Add to Home Screen* to play without the browser bar.
 - **Upgrades:** tap a card to pick it. Tap the leaderboard to switch boards.
 
