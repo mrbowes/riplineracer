@@ -6,6 +6,7 @@ import { World } from '../sim/world';
 import { Bike, Loot } from '../sim/types';
 import { Assets, tintBike } from './assets';
 import { makeLabel } from './placeholders';
+import { P, hexNum } from './palette';
 
 export interface Pose { s: number; d: number; h: number; heading: number; pitch?: number }
 
@@ -171,7 +172,7 @@ export class BikeView {
         this.tagText = text;
         const mat = this.tag.material as THREE.SpriteMaterial;
         mat.map?.dispose();
-        mat.map = makeLabel(text, '#' + new THREE.Color(b.color).getHexString(), 'rgba(10,4,20,0.55)');
+        mat.map = makeLabel(text, P.id === 'coastal' ? '#4f6f82' : '#' + new THREE.Color(b.color).getHexString(), P.id === 'coastal' ? 'rgba(251,243,230,0.8)' : 'rgba(10,4,20,0.55)');
         mat.needsUpdate = true;
       }
     }
@@ -217,7 +218,7 @@ export class LootView {
   setKind(assets: Assets) {
     this.assets = assets;
     this.kind = this.loot.kind;
-    const col = this.loot.kind === 'health' ? 0x55ff7a : 0xffcf2b;
+    const col = hexNum(this.loot.kind === 'health' ? P.loot.health : P.loot.speed);
     const m = this.crystal.material as THREE.MeshStandardMaterial;
     m.color.setHex(col); m.emissive.setHex(col);
     (this.icon.material as THREE.SpriteMaterial).map = assets.texture(this.loot.kind === 'health' ? 'sprite.loot.health' : 'sprite.loot.speed');

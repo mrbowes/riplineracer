@@ -13,6 +13,7 @@ import { Environment } from './environment';
 import { BikeView, LootView, Particles, Pose } from './entities';
 import { CameraRig } from './camera';
 import { wrapDelta } from '../shared/math';
+import { P } from './palette';
 
 export interface RenderOptions { pixelScale: number; environment?: string; bloom: boolean }
 
@@ -33,8 +34,9 @@ export class GameRenderer {
 
   constructor(private container: HTMLElement, private assets: Assets, world: World, private opts: RenderOptions) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    // ACES muddies pastels; the neutral curve keeps them clean
+    this.renderer.toneMapping = P.id === 'coastal' ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = P.exposure;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.domElement.id = 'game-canvas';
     container.appendChild(this.renderer.domElement);
@@ -98,12 +100,12 @@ export class GameRenderer {
     for (const e of events) {
       if (e.type === 'damage') {
         const v = this.bikes.get(e.victim);
-        if (v) this.particles.burst(v.worldPos.clone().addScaledVector(v.worldUp, 0.8), e.cause === 'line' ? 0xff2bd6 : 0xffb02b, Math.min(60, 8 + e.amount), 9);
+        if (v) this.particles.burst(v.worldPos.clone().addScaledVector(v.worldUp, 0.8), e.cause === 'line' ? P.particles.line : P.particles.hit, Math.min(60, 8 + e.amount), 9);
         if (e.victim === this.focusId) this.rig.shake(Math.min(1.2, e.amount / 30));
       } else if (e.type === 'wrecked') {
         const v = this.bikes.get(e.victim);
         if (v) {
-          this.particles.burst(v.worldPos, 0xff6b2b, 120, 22);
+          this.particles.burst(v.worldPos, P.particles.boom, 120, 22);
           this.particles.burst(v.worldPos, v.color, 60, 14);
         }
         if (e.victim === this.focusId) this.rig.shake(1.5);

@@ -7,7 +7,8 @@ import { CONFIG } from '../sim/config';
 import { Track, TrackDef } from '../sim/track';
 import { World } from '../sim/world';
 import { FlyWorld } from '../sim/flyWorld';
-import { BotBrain, BOT_COLORS, BOT_NAMES } from '../sim/bots';
+import { BotBrain, BOT_NAMES } from '../sim/bots';
+import { P } from '../render/palette';
 import { GameEvent, InputState } from '../sim/types';
 import { Assets } from '../render/assets';
 import { GameRenderer } from '../render/renderer';
@@ -101,7 +102,7 @@ export class Game {
     const rng = new Rng(Date.now() & 0xffff);
     const names = [...BOT_NAMES].sort(() => rng.next() - 0.5);
     for (let i = 0; i < this.params.bots; i++) {
-      const b = this.world.addBike(names[i % names.length], true, BOT_COLORS[i % BOT_COLORS.length],
+      const b = this.world.addBike(names[i % names.length], true, P.bots[i % P.bots.length],
         5 + (i % 4) * 7, -9 + (i % 4) * 6 + Math.floor(i / 4) * 3);
       b.s = this.track.safeS(b.s + Math.floor(i / 4) * 12);
       b.vs = 20;
@@ -126,7 +127,7 @@ export class Game {
     this.profile.name = name || this.profile.name || 'RIDER';
     saveProfile(this.profile);
     if (this.playerId !== null) return;
-    const b = this.world.addBike(this.profile.name.toUpperCase().slice(0, 12), false, 0xd8f8ff, 8, 0);
+    const b = this.world.addBike(this.profile.name.toUpperCase().slice(0, 12), false, P.player, 8, 0);
     this.playerId = b.id;
     this.creditsSeen = 0;
     this.renderer.localId = b.id;

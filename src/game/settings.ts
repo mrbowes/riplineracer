@@ -18,6 +18,7 @@ export interface Settings {
   autoGas: boolean;
   camera: CameraPreset;
   speedLines: boolean;
+  palette: 'coastal' | 'neon';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -30,6 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoGas: true,
   camera: 'chase',
   speedLines: true,
+  palette: 'coastal',
 };
 
 type Show = 'all' | 'fly' | 'touch';
@@ -53,6 +55,7 @@ export const SETTINGS_SCHEMA: SettingDef[] = [
     { value: 'far', label: 'FAR' }, { value: 'sky', label: 'SKY' },
   ], show: 'all' },
   { key: 'speedLines', type: 'toggle', label: 'SPEED LINES', on: 'ON', off: 'OFF', show: 'all' },
+  { key: 'palette', type: 'choice', label: 'COLOR PALETTE (reloads the page)', options: [{ value: 'coastal', label: 'COASTAL PASTEL' }, { value: 'neon', label: 'NEON NIGHT' }], show: 'all' },
 ];
 
 const KEY = 'riplineracer.settings.v1';

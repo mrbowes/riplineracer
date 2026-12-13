@@ -27,6 +27,8 @@ public/assets/
 
 ## Specs
 
+**Palettes:** every generated color comes from `src/render/palette.ts`. *Coastal Pastel* is the default; *Neon Night* is the original look. Pastel art reads best with soft, light colors and little glow.
+
 **Style:** retro 16/32-bit. Use small textures with hard pixels; the game samples them with nearest-neighbour filtering. Bright emissive accents look great with the glow effect.
 
 ### Models (.glb / glTF binary)
@@ -60,6 +62,7 @@ public/assets/
 | `sprite.bg.ship` | 48×16 | flies around the city |
 | `sprite.bg.blimp` | 64×24 | slow ad blimp |
 | `sprite.loot.speed` / `sprite.loot.health` | 16×16 | loot icons |
+| `sprite.bg.cloud` | 96×48 | painted cloud banks (Coastal palette) |
 | `sprite.bg.fish` / `sprite.bg.whale` | 32×32 / 64×24 | underwater background life |
 | `sprite.trackside.kelp` | 16×64 | kelp forest on the seafloor |
 

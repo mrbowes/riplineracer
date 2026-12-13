@@ -20,6 +20,7 @@
     "sprite.trackside.palm":   { "type": "sprite",  "path": "sprites/trackside/holo_palm.png",    "placeholder": "sprite:palm" },
     "sprite.bg.ship":          { "type": "sprite",  "path": "sprites/background/ship.png",        "placeholder": "sprite:ship" },
     "sprite.bg.blimp":         { "type": "sprite",  "path": "sprites/background/ad_blimp.png",    "placeholder": "sprite:blimp" },
+    "sprite.bg.cloud":         { "type": "sprite",  "path": "sprites/background/cloud.png",       "placeholder": "sprite:cloud" },
     "sprite.bg.fish":          { "type": "sprite",  "path": "sprites/background/fish_school.png", "placeholder": "sprite:fish" },
     "sprite.bg.whale":         { "type": "sprite",  "path": "sprites/background/whale.png",       "placeholder": "sprite:whale" },
     "sprite.trackside.kelp":   { "type": "sprite",  "path": "sprites/trackside/kelp.png",         "placeholder": "sprite:kelp" },

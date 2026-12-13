@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { Track } from '../sim/track';
 import { Assets } from './assets';
 import { GROUND_Y } from './trackMesh';
-import { makeLabel } from './placeholders';
+import { makeLabel, makeSprite } from './placeholders';
+import { P } from './palette';
 
 export interface Theme {
   skyTop: number; skyHorizon: number; skyBottom: number;
@@ -17,9 +18,36 @@ export interface Theme {
   ads: string[];
   underwater?: boolean;
   bloom?: { strength: number; threshold: number };
+  /** daytime look: no stars, plain sun, painted clouds, lit ground */
+  daylight?: boolean;
+  groundBase?: string;
+  hemiIntensity?: number;
 }
 
 export const THEMES: Record<string, Theme> = {
+  coastal: {
+    skyTop: 0x86b6d6, skyHorizon: 0xf8dcc8, skyBottom: 0x9ccbc6,
+    fog: 0xf4dccf, fogNear: 450, fogFar: 3200,
+    sunTop: 0xfff4d6, sunBottom: 0xf9c29c,
+    grid: 0xd8efea, groundBase: '#8fc6c1',
+    buildings: 300, buildingTint: [0xf6d3c8, 0xf9e3c6, 0xd6e8de, 0xdbe6f0, 0xf4efe6, 0xf2c4b4],
+    hemiSky: 0xfff4e6, hemiGround: 0x9cc9c4, hemiIntensity: 1.4,
+    ads: ['SURF CLUB', 'TIDE 99', 'SALT + SUN', 'LAGOON FM', 'DUNE RADIO'],
+    bloom: { strength: 0.12, threshold: 0.96 },
+    daylight: true,
+  },
+  lagoon: {
+    skyTop: 0xbfe9ec, skyHorizon: 0x8fd0d2, skyBottom: 0x6fb3b6,
+    fog: 0x96cfcd, fogNear: 70, fogFar: 750,
+    sunTop: 0xffffff, sunBottom: 0xbfe9ec,
+    grid: 0xf6ead2, groundBase: '#e6d3b0',
+    buildings: 170, buildingTint: [0xf2b8a8, 0xf6d7a8, 0xbfe0d0, 0xd9c4e6, 0xf6d3c8],
+    hemiSky: 0xeafcff, hemiGround: 0xe6d3b0, hemiIntensity: 1.6,
+    ads: ['LAGOON RUN', 'REEF 7', 'CORAL CO', 'SHELL FM'],
+    underwater: true,
+    bloom: { strength: 0.12, threshold: 0.96 },
+    daylight: true,
+  },
   cyberpunk: {
     skyTop: 0x05020f, skyHorizon: 0x5a1466, skyBottom: 0x12051c,
     fog: 0x2a0b38, fogNear: 180, fogFar: 1500,
@@ -65,6 +93,9 @@ export class Environment {
   readonly theme: Theme;
 
   constructor(scene: THREE.Scene, track: Track, assets: Assets, themeName: string) {
+    // the coastal palette swaps each environment for its pastel counterpart
+    const coastalMap: Record<string, string> = { cyberpunk: 'coastal', underwater: 'lagoon' };
+    if (P.id === 'coastal' && coastalMap[themeName]) themeName = coastalMap[themeName];
     const theme = THEMES[themeName] ?? THEMES.cyberpunk;
     this.theme = theme;
     scene.fog = new THREE.Fog(theme.fog, theme.fogNear, theme.fogFar);
@@ -88,9 +119,10 @@ export class Environment {
     this.buildMovers(assets, center, extent);
     if (!track.tunnel) this.buildTrackside(track, assets);
     if (theme.underwater) this.buildUnderwater(assets, center, extent, trackPts);
+    if (theme.daylight && !theme.underwater) this.buildClouds(assets, center, extent);
 
-    const hemi = new THREE.HemisphereLight(theme.hemiSky, theme.hemiGround, 1.1);
-    const sun = new THREE.DirectionalLight(theme.sunBottom, 0.7);
+    const hemi = new THREE.HemisphereLight(theme.hemiSky, theme.hemiGround, theme.hemiIntensity ?? 1.1);
+    const sun = new THREE.DirectionalLight(theme.daylight ? 0xfff0dc : theme.sunBottom, theme.daylight ? 1.3 : 0.7);
     sun.position.set(center.x - 800, 300, center.z - 1400);
     this.group.add(hemi, sun);
     scene.add(this.group);
@@ -113,6 +145,15 @@ export class Environment {
     this.group.add(this.sky);
 
     if (t.underwater) return;
+    if (t.daylight) {
+      // soft, plain sun low over the sea
+      const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(220, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(t.sunTop), fog: false, transparent: true, opacity: 0.9 }));
+      sunDisc.position.set(c.x - 1100, 260, c.z - 2600);
+      sunDisc.lookAt(c.x, 260, c.z);
+      sunDisc.renderOrder = -9;
+      this.group.add(sunDisc);
+      return;
+    }
     // stars
     const starGeo = new THREE.BufferGeometry();
     const sp: number[] = [];
@@ -146,16 +187,21 @@ export class Environment {
   private buildGround(t: Theme, c: THREE.Vector3) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64;
     const g = cv.getContext('2d')!;
-    g.fillStyle = '#07030c'; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = t.groundBase ?? '#07030c'; g.fillRect(0, 0, 64, 64);
     g.fillStyle = '#' + t.grid.toString(16).padStart(6, '0');
-    g.fillRect(0, 0, 64, 2); g.fillRect(0, 0, 2, 64);
+    if (t.daylight) {
+      // gentle wave bands rather than a hard grid
+      g.globalAlpha = 0.5; g.fillRect(0, 0, 64, 2); g.fillRect(0, 32, 64, 1); g.globalAlpha = 0.25; g.fillRect(0, 0, 1, 64); g.globalAlpha = 1;
+    } else {
+      g.fillRect(0, 0, 64, 2); g.fillRect(0, 0, 2, 64);
+    }
     const tex = new THREE.CanvasTexture(cv);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(120, 120);
     tex.anisotropy = 4;
     tex.colorSpace = THREE.SRGBColorSpace;
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000),
-      new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: t.underwater ? 0.25 : 0.7, roughness: 1 }));
+      new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: t.daylight ? 0.35 : t.underwater ? 0.25 : 0.7, roughness: t.daylight ? 0.6 : 1 }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(c.x, GROUND_Y, c.z);
     this.group.add(ground);
@@ -180,21 +226,21 @@ export class Environment {
       const list = placed.filter((p) => p.cls === ci);
       if (!list.length) return;
       const tex = winTex.clone(); tex.repeat.set(2, ch / 24); tex.needsUpdate = true;
-      const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.8, metalness: 0.2 });
+      const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: t.daylight ? 0.35 : 1.1, roughness: 0.8, metalness: t.daylight ? 0 : 0.2 });
       const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, list.length);
       const m = new THREE.Matrix4(), col = new THREE.Color();
       list.forEach((b, i) => {
         m.compose(new THREE.Vector3(b.x, GROUND_Y + b.h / 2, b.z), new THREE.Quaternion(), new THREE.Vector3(b.w, b.h, b.d));
         mesh.setMatrixAt(i, m);
-        mesh.setColorAt(i, col.setHex(t.buildingTint[i % t.buildingTint.length]).multiplyScalar(t.underwater ? 1.6 : 3));
+        mesh.setColorAt(i, col.setHex(t.buildingTint[i % t.buildingTint.length]).multiplyScalar(t.daylight ? 1 : t.underwater ? 1.6 : 3));
       });
       this.group.add(mesh);
     });
     // holo ads on some of the closer tall buildings
     const tall = placed.filter((p) => p.cls >= 2).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z)).slice(0, 14);
-    const adColors = ['#6bf3ff', '#ff6bd9', '#ffcf6b', '#9dff6b'];
+    const adColors = P.adColors;
     tall.forEach((b, i) => {
-      const tex = makeLabel(t.ads[i % t.ads.length], adColors[i % adColors.length], 'rgba(10,0,20,0.85)');
+      const tex = makeLabel(t.ads[i % t.ads.length], adColors[i % adColors.length], t.daylight ? 'rgba(251,243,230,0.92)' : 'rgba(10,0,20,0.85)');
       const ad = new THREE.Mesh(new THREE.PlaneGeometry(b.w * 1.4, b.w * 0.27),
         new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, fog: false }));
       ad.position.set(b.x, GROUND_Y + b.h + 8 + b.w * 0.15, b.z);
@@ -266,6 +312,22 @@ export class Environment {
       const p = track.worldPoint(s, side * (track.halfWidth + 3 + w * 0.3), h / 2 + 0.2);
       sp.position.set(p.x, p.y, p.z);
       this.group.add(sp);
+    }
+  }
+
+  private buildClouds(assets: Assets, c: THREE.Vector3, extent: number) {
+    // a few different generated cloud banks (or your own cloud.png everywhere)
+    const tex = assets.isFile('sprite.bg.cloud') ? [assets.texture('sprite.bg.cloud')] : [0, 1, 2, 3].map(() => makeSprite('sprite:cloud'));
+    for (let i = 0; i < 28; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex[i % tex.length], fog: false, transparent: true, opacity: 0.95 }));
+      const w = 300 + Math.random() * 500;
+      sp.scale.set(w, w * 0.45, 1);
+      this.group.add(sp);
+      this.movers.push({
+        obj: sp, center: c.clone(), radius: extent + 500 + Math.random() * 1500,
+        speed: (0.002 + Math.random() * 0.004) * (Math.random() < 0.5 ? -1 : 1),
+        phase: Math.random() * Math.PI * 2, height: 180 + Math.random() * 520,
+      });
     }
   }
 

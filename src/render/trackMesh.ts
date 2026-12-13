@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Track } from '../sim/track';
 import { Assets } from './assets';
 import { makeLabel } from './placeholders';
+import { P } from './palette';
 
 const ROAD_STEP = 2;      // meters between cross-sections
 const WALL_H = 1.3;
@@ -63,8 +64,8 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
   roadGeo.setIndex(roadIdx);
   roadGeo.computeVertexNormals();
   const roadMat = new THREE.MeshStandardMaterial({
-    map: roadTex, emissiveMap: roadTex, emissive: 0xffffff, emissiveIntensity: 0.45,
-    roughness: 0.75, metalness: 0.25, side: THREE.DoubleSide,
+    map: roadTex, emissiveMap: roadTex, emissive: 0xffffff, emissiveIntensity: P.road.emissive,
+    roughness: P.id === 'coastal' ? 0.9 : 0.75, metalness: P.id === 'coastal' ? 0 : 0.25, side: THREE.DoubleSide,
   });
   group.add(new THREE.Mesh(roadGeo, roadMat));
 
@@ -75,8 +76,8 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
   wallGeo.setIndex(wallIdx);
   wallGeo.computeVertexNormals();
   const wallMat = new THREE.MeshStandardMaterial({
-    map: wallTex, emissiveMap: wallTex, emissive: 0xffffff, emissiveIntensity: 1.3,
-    transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false,
+    map: wallTex, emissiveMap: wallTex, emissive: 0xffffff, emissiveIntensity: P.wall.emissive,
+    transparent: true, opacity: P.wall.opacity, side: THREE.DoubleSide, depthWrite: false,
   });
   group.add(new THREE.Mesh(wallGeo, wallMat));
 
@@ -84,11 +85,11 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
   skirtGeo.setAttribute('position', new THREE.Float32BufferAttribute(skirt, 3));
   skirtGeo.setIndex(skirtIdx);
   skirtGeo.computeVertexNormals();
-  group.add(new THREE.Mesh(skirtGeo, new THREE.MeshStandardMaterial({ color: 0x0b0814, roughness: 0.9, side: THREE.DoubleSide })));
+  group.add(new THREE.Mesh(skirtGeo, new THREE.MeshStandardMaterial({ color: P.skirt, roughness: 0.9, side: THREE.DoubleSide })));
 
   // ---------- supports under the highway ----------
-  const supportMat = new THREE.MeshStandardMaterial({ color: 0x1a1526, roughness: 0.8, metalness: 0.3 });
-  const supportGlow = new THREE.MeshStandardMaterial({ color: 0xff2bd6, emissive: 0xff2bd6, emissiveIntensity: 1.5 });
+  const supportMat = new THREE.MeshStandardMaterial({ color: P.support, roughness: 0.8, metalness: 0.3 });
+  const supportGlow = new THREE.MeshStandardMaterial({ color: P.supportGlow, emissive: P.supportGlow, emissiveIntensity: P.id === 'coastal' ? 0.4 : 1.5 });
   for (let s = 20; s < L; s += 45) {
     const ft = track.featureAt(s);
     if (ft && ft.type !== 'ramp') continue;
@@ -112,11 +113,11 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
     const geo = new THREE.CylinderGeometry(p.radius, p.radius * 1.15, p.height, 8, 1);
     const tex = pillarTex.clone(); tex.repeat.set(2, p.height / 6); tex.needsUpdate = true;
     const body = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-      map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.8, roughness: 0.6, metalness: 0.5,
+      map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: P.id === 'coastal' ? 0.15 : 0.8, roughness: 0.6, metalness: P.id === 'coastal' ? 0 : 0.5,
     }));
     body.position.y = p.height / 2;
     pg.add(body);
-    const ringMat = new THREE.MeshStandardMaterial({ color: 0xffb02b, emissive: 0xffb02b, emissiveIntensity: 2.2 });
+    const ringMat = new THREE.MeshStandardMaterial({ color: P.pillar.ring, emissive: P.pillar.ring, emissiveIntensity: P.id === 'coastal' ? 0.6 : 2.2 });
     for (const y of [1.2, p.height - 0.6]) {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(p.radius + 0.15, 0.12, 4, 12), ringMat);
       ring.rotation.x = Math.PI / 2; ring.position.y = y; pg.add(ring);
@@ -130,20 +131,20 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
   // ---------- start / finish arch ----------
   {
     const arch = new THREE.Group();
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x221a33, metalness: 0.7, roughness: 0.3 });
+    const postMat = new THREE.MeshStandardMaterial({ color: P.archPost, metalness: 0.3, roughness: 0.5 });
     for (const side of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(1.2, 11, 1.2), postMat);
       post.position.set(side * (hw + 1.5), 5.5, 0); arch.add(post);
     }
-    const bannerTex = makeLabel('RIPLINE  RACER', '#6bf3ff', '#12051c');
+    const bannerTex = makeLabel('RIPLINE  RACER', P.banner.fg, P.banner.bg);
     const banner = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 4, 2.4, 0.6),
-      new THREE.MeshStandardMaterial({ map: bannerTex, emissiveMap: bannerTex, emissive: 0xffffff, emissiveIntensity: 1.4 }));
+      new THREE.MeshStandardMaterial({ map: bannerTex, emissiveMap: bannerTex, emissive: 0xffffff, emissiveIntensity: P.id === 'coastal' ? 0.5 : 1.4 }));
     banner.position.y = 10; arch.add(banner);
     // checker line on the road
     const c = document.createElement('canvas');
     c.width = 16; c.height = 2;
     const cg = c.getContext('2d')!;
-    for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) { cg.fillStyle = (x + y) % 2 ? '#ffffff' : '#111111'; cg.fillRect(x, y, 1, 1); }
+    for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) { cg.fillStyle = (x + y) % 2 ? P.checker[0] : P.checker[1]; cg.fillRect(x, y, 1, 1); }
     const ct = new THREE.CanvasTexture(c); ct.magFilter = THREE.NearestFilter; ct.colorSpace = THREE.SRGBColorSpace;
     const line = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, 2), new THREE.MeshBasicMaterial({ map: ct }));
     line.rotation.x = -Math.PI / 2; line.position.y = 0.03; arch.add(line);
@@ -152,8 +153,9 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
   }
 
   // ---------- hazard markers: gap edges, loop warning, ramp chevrons ----------
-  const hazardMat = new THREE.MeshStandardMaterial({ color: 0xff2040, emissive: 0xff2040, emissiveIntensity: 2.5 });
-  const chevronMat = new THREE.MeshStandardMaterial({ color: 0xffcf2b, emissive: 0xffcf2b, emissiveIntensity: 2 });
+  const glowK = P.id === 'coastal' ? 0.5 : 1;
+  const hazardMat = new THREE.MeshStandardMaterial({ color: P.hazard, emissive: P.hazard, emissiveIntensity: 2.5 * glowK });
+  const chevronMat = new THREE.MeshStandardMaterial({ color: P.chevron, emissive: P.chevron, emissiveIntensity: 2 * glowK });
   for (const ft of track.features) {
     if (ft.type === 'gap') {
       for (const s of [ft.s0 + 0.3, ft.s1 - 0.3]) {
@@ -222,7 +224,7 @@ function buildTunnelMesh(track: Track, assets: Assets): THREE.Group {
   geo.computeVertexNormals();
   const tex = assets.texture('texture.tunnel');
   const glass = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-    map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 1.0,
+    map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: P.id === 'coastal' ? 0.6 : 1.0,
     transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: 0.2, metalness: 0.1,
   }));
   glass.renderOrder = 2;
@@ -231,7 +233,7 @@ function buildTunnelMesh(track: Track, assets: Assets): THREE.Group {
   // glowing ribs every 16m (alternating colors), instanced
   const ribGeo = new THREE.TorusGeometry(1, 0.014, 4, RING_SEGS);
   const ribs: { s: number; color: number }[] = [];
-  for (let s = 0, k = 0; s < L; s += 16, k++) ribs.push({ s, color: k % 4 === 0 ? 0xff2bd6 : 0x2bf0ff });
+  for (let s = 0, k = 0; s < L; s += 16, k++) ribs.push({ s, color: k % 4 === 0 ? P.tunnel.ribs[0] : P.tunnel.ribs[1] });
   const ribMesh = new THREE.InstancedMesh(ribGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), ribs.length);
   const m = new THREE.Matrix4(), col = new THREE.Color();
   ribs.forEach((r, i) => {
@@ -244,20 +246,20 @@ function buildTunnelMesh(track: Track, assets: Assets): THREE.Group {
     );
     m.setPosition(f.pos.x, f.pos.y, f.pos.z);
     ribMesh.setMatrixAt(i, m);
-    ribMesh.setColorAt(i, col.setHex(r.color).multiplyScalar(2));
+    ribMesh.setColorAt(i, col.setHex(r.color).multiplyScalar(P.id === 'coastal' ? 1.1 : 2));
   });
   group.add(ribMesh);
 
   // columns: floor to ceiling ripline anchors
   const pillarTex = assets.texture('texture.pillar');
-  const ringMat = new THREE.MeshStandardMaterial({ color: 0xffb02b, emissive: 0xffb02b, emissiveIntensity: 2.2 });
+  const ringMat = new THREE.MeshStandardMaterial({ color: P.pillar.ring, emissive: P.pillar.ring, emissiveIntensity: P.id === 'coastal' ? 0.6 : 2.2 });
   for (const p of track.pillars) {
     const R = track.radiusAt(p.s);
     const half = Math.sqrt(Math.max(1, R * R - p.d * p.d));
     const pg = new THREE.Group();
     const t = pillarTex.clone(); t.repeat.set(2, (half * 2) / 6); t.needsUpdate = true;
     const body = new THREE.Mesh(new THREE.CylinderGeometry(p.radius, p.radius, half * 2, 8),
-      new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.8, roughness: 0.6, metalness: 0.5 }));
+      new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: P.id === 'coastal' ? 0.15 : 0.8, roughness: 0.6, metalness: P.id === 'coastal' ? 0 : 0.5 }));
     body.position.y = half;
     pg.add(body);
     for (const y of [1, half, half * 2 - 1]) {
@@ -272,10 +274,10 @@ function buildTunnelMesh(track: Track, assets: Assets): THREE.Group {
   {
     const f0 = new THREE.Group();
     const R = track.radiusAt(0);
-    const gate = new THREE.Mesh(new THREE.TorusGeometry(R + 0.6, 0.7, 6, 32), new THREE.MeshStandardMaterial({ color: 0x221a33, metalness: 0.7, roughness: 0.3 }));
-    const glowRing = new THREE.Mesh(new THREE.TorusGeometry(R + 0.2, 0.18, 4, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffcf2b).multiplyScalar(2) }));
+    const gate = new THREE.Mesh(new THREE.TorusGeometry(R + 0.6, 0.7, 6, 32), new THREE.MeshStandardMaterial({ color: P.tunnel.gate, metalness: 0.3, roughness: 0.5 }));
+    const glowRing = new THREE.Mesh(new THREE.TorusGeometry(R + 0.2, 0.18, 4, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(P.tunnel.gateGlow).multiplyScalar(P.id === 'coastal' ? 1.1 : 2) }));
     f0.add(gate, glowRing);
-    const banner = makeLabel('ABYSS  RUN', '#6bf3ff', '#12051c');
+    const banner = makeLabel(P.id === 'coastal' ? 'LAGOON  RUN' : 'ABYSS  RUN', P.banner.fg, P.banner.bg);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 2), new THREE.MeshBasicMaterial({ map: banner, side: THREE.DoubleSide }));
     sign.position.y = R + 2.5; f0.add(sign);
     placeOnTrack(f0, track, 0, 0, 0);
@@ -283,8 +285,8 @@ function buildTunnelMesh(track: Track, assets: Assets): THREE.Group {
   }
 
   // supports down to the seafloor
-  const supportMat = new THREE.MeshStandardMaterial({ color: 0x12303a, roughness: 0.8, metalness: 0.3 });
-  const supportGlow = new THREE.MeshStandardMaterial({ color: 0x2bf0ff, emissive: 0x2bf0ff, emissiveIntensity: 1.5 });
+  const supportMat = new THREE.MeshStandardMaterial({ color: P.tunnel.support, roughness: 0.8, metalness: 0.3 });
+  const supportGlow = new THREE.MeshStandardMaterial({ color: P.tunnel.supportGlow, emissive: P.tunnel.supportGlow, emissiveIntensity: P.id === 'coastal' ? 0.4 : 1.5 });
   for (let s = 20; s < L; s += 60) {
     if (track.featureAt(s)) continue;
     const f = track.frame(s);

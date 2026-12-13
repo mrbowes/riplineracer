@@ -35,7 +35,7 @@ Open **⚙** on the start screen, or **SETTINGS** in the pause menu (Esc / II). 
 - **Keyboard steering response:** how fast a held key reaches full turn.
 - **Climb/dive direction:** normal or inverted.
 - **Phone:** tilt or arrow-button steering, invert tilt, and auto-gas.
-- **Display:** camera view and speed lines on/off.
+- **Display:** camera view, speed lines on/off, and color palette: **Coastal Pastel** (default) or **Neon Night**.
 - **Reset defaults** puts everything back.
 
 ### On a phone
@@ -85,6 +85,7 @@ Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike thr
 | `?bots=12` | Number of AI riders |
 | `?raceMinutes=5` | Shorter race window, to test race end and reset |
 | `?mode=fly` | Flight mode (underwater tunnel) |
+| `?palette=neon` / `?palette=coastal` | Try a color palette without changing your saved setting |
 | `?env=underwater` / `?env=alien` | Preview the other environment palettes |
 | `?pixel=1` | Full resolution (default `0.5` gives the chunky retro look) |
 | `?bloom=0` | Turns off glow (faster on weak GPUs) |

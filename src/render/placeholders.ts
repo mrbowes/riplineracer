@@ -9,6 +9,7 @@
 //   * object named "rider_mount" (optional) -> where the rider sits
 
 import * as THREE from 'three';
+import { P } from './palette';
 
 const PX = (tex: THREE.Texture) => {
   tex.magFilter = THREE.NearestFilter;
@@ -29,56 +30,66 @@ export function makeTexture(name: string): THREE.Texture {
   switch (name) {
     case 'tex:road': {
       const [c, g] = canvas(64, 64);
-      g.fillStyle = '#120d1e'; g.fillRect(0, 0, 64, 64);
+      g.fillStyle = P.road.base; g.fillRect(0, 0, 64, 64);
       // subtle panel grid
-      g.fillStyle = '#1b1530';
+      g.fillStyle = P.road.panel;
       for (let i = 0; i < 64; i += 16) { g.fillRect(i, 0, 1, 64); g.fillRect(0, i, 64, 1); }
       // speckle
-      for (let i = 0; i < 90; i++) { g.fillStyle = Math.random() < 0.5 ? '#1e1833' : '#0d0a16'; g.fillRect((Math.random() * 64) | 0, (Math.random() * 64) | 0, 1, 1); }
+      for (let i = 0; i < 90; i++) { g.fillStyle = Math.random() < 0.5 ? P.road.speck[0] : P.road.speck[1]; g.fillRect((Math.random() * 64) | 0, (Math.random() * 64) | 0, 1, 1); }
       // edge lines
-      g.fillStyle = '#19e6ff'; g.fillRect(0, 0, 2, 64); g.fillRect(62, 0, 2, 64);
+      g.fillStyle = P.road.edge; g.fillRect(0, 0, 2, 64); g.fillRect(62, 0, 2, 64);
       // dashed lane lines
-      g.fillStyle = '#ff2bd6';
+      g.fillStyle = P.road.lane;
       g.fillRect(21, 0, 1, 28); g.fillRect(42, 0, 1, 28);
       return PX(new THREE.CanvasTexture(c));
     }
     case 'tex:wall': {
       const [c, g] = canvas(32, 16);
-      g.fillStyle = '#05121a'; g.fillRect(0, 0, 32, 16);
-      g.fillStyle = '#19e6ff'; g.fillRect(0, 0, 32, 2);
-      g.fillStyle = '#0d5f75';
+      g.fillStyle = P.wall.base; g.fillRect(0, 0, 32, 16);
+      g.fillStyle = P.wall.top; g.fillRect(0, 0, 32, 2);
+      g.fillStyle = P.wall.slats;
       for (let x = 0; x < 32; x += 8) g.fillRect(x, 4, 4, 10);
-      g.fillStyle = '#19e6ff'; g.fillRect(0, 14, 32, 1);
+      g.fillStyle = P.wall.top; g.fillRect(0, 14, 32, 1);
       return PX(new THREE.CanvasTexture(c));
     }
     case 'tex:pillar': {
       const [c, g] = canvas(16, 64);
-      g.fillStyle = '#1c1826'; g.fillRect(0, 0, 16, 64);
-      g.fillStyle = '#2a2438'; g.fillRect(0, 0, 4, 64);
-      for (let y = 0; y < 64; y += 12) { g.fillStyle = '#ffb02b'; g.fillRect(0, y, 16, 2); }
-      for (let y = 6; y < 64; y += 12) { g.fillStyle = '#ff2bd6'; g.fillRect(6, y, 4, 2); }
+      g.fillStyle = P.pillar.base; g.fillRect(0, 0, 16, 64);
+      g.fillStyle = P.pillar.shade; g.fillRect(0, 0, 4, 64);
+      // lighthouse-style bands
+      for (let y = 0; y < 64; y += 16) { g.fillStyle = P.pillar.band; g.fillRect(0, y, 16, 6); }
+      for (let y = 10; y < 64; y += 16) { g.fillStyle = P.pillar.dot; g.fillRect(6, y, 4, 2); }
       return PX(new THREE.CanvasTexture(c));
     }
     case 'tex:tunnel': {
       // u = around the tube (0.75 = floor), v = along it. Mostly see-through glass.
       const [c, g] = canvas(256, 64);
       g.clearRect(0, 0, 256, 64);
-      g.fillStyle = 'rgba(60,190,210,0.07)'; g.fillRect(0, 0, 256, 64);
-      g.fillStyle = 'rgba(120,230,255,0.22)';
+      g.fillStyle = P.tunnel.glass; g.fillRect(0, 0, 256, 64);
+      g.fillStyle = P.tunnel.seams;
       for (let x = 0; x < 256; x += 16) g.fillRect(x, 0, 1, 64);     // panel seams
       g.fillRect(0, 0, 256, 1);
-      g.fillStyle = 'rgba(43,240,255,0.95)';
+      g.fillStyle = P.tunnel.guide;
       g.fillRect(190, 0, 4, 30);                                     // dashed floor guide (u=0.75)
-      g.fillStyle = 'rgba(255,43,214,0.85)';
+      g.fillStyle = P.tunnel.rails;
       g.fillRect(0, 0, 1, 64); g.fillRect(127, 0, 2, 64); g.fillRect(63, 0, 1, 64); // side + ceiling rails
       return PX(new THREE.CanvasTexture(c));
     }
     case 'tex:windows': {
       const [c, g] = canvas(32, 64);
-      g.fillStyle = '#07050d'; g.fillRect(0, 0, 32, 64);
-      const cols = ['#ffcf6b', '#6bf3ff', '#ff6bd9', '#a98bff'];
-      for (let y = 2; y < 64; y += 4) for (let x = 2; x < 32; x += 4) {
-        if (Math.random() < 0.35) { g.fillStyle = cols[(Math.random() * cols.length) | 0]; g.fillRect(x, y, 2, 2); }
+      if (P.id === 'coastal') {
+        // sunlit pastel facades with pale windows and balcony stripes
+        g.fillStyle = '#f7efe4'; g.fillRect(0, 0, 32, 64);
+        for (let y = 2; y < 64; y += 4) for (let x = 2; x < 32; x += 4) {
+          g.fillStyle = Math.random() < 0.5 ? '#bcd6e3' : '#d7e6ec'; g.fillRect(x, y, 2, 2);
+        }
+        g.fillStyle = '#e8dccb'; for (let y = 0; y < 64; y += 8) g.fillRect(0, y, 32, 1);
+      } else {
+        g.fillStyle = '#07050d'; g.fillRect(0, 0, 32, 64);
+        const cols = ['#ffcf6b', '#6bf3ff', '#ff6bd9', '#a98bff'];
+        for (let y = 2; y < 64; y += 4) for (let x = 2; x < 32; x += 4) {
+          if (Math.random() < 0.35) { g.fillStyle = cols[(Math.random() * cols.length) | 0]; g.fillRect(x, y, 2, 2); }
+        }
       }
       return PX(new THREE.CanvasTexture(c));
     }
@@ -95,55 +106,70 @@ export function makeSprite(name: string): THREE.Texture {
   if (kind === 'sign') {
     const text = parts[2] ?? 'RIP';
     const [c, g] = canvas(64, 32);
-    g.fillStyle = '#12051c'; g.fillRect(2, 2, 60, 26);
-    g.strokeStyle = '#ff2bd6'; g.lineWidth = 2; g.strokeRect(3, 3, 58, 24);
-    g.fillStyle = '#6bf3ff'; g.font = 'bold 14px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = P.sign.bg; g.fillRect(2, 2, 60, 26);
+    g.strokeStyle = P.sign.border; g.lineWidth = 2; g.strokeRect(3, 3, 58, 24);
+    g.fillStyle = P.sign.text; g.font = 'bold 14px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(text, 32, 16);
-    g.fillStyle = '#2a2438'; g.fillRect(30, 28, 4, 4);
+    g.fillStyle = P.sign.post; g.fillRect(30, 28, 4, 4);
     return PX(new THREE.CanvasTexture(c));
   }
   if (kind === 'pylon') {
     const [c, g] = canvas(16, 48);
-    g.fillStyle = '#2a2438'; g.fillRect(6, 8, 4, 40);
-    g.fillStyle = '#ffb02b'; g.fillRect(4, 0, 8, 8);
-    g.fillStyle = '#fff3c4'; g.fillRect(6, 2, 4, 4);
-    g.fillStyle = '#ffb02b'; for (let y = 14; y < 48; y += 10) g.fillRect(5, y, 6, 2);
+    g.fillStyle = P.pylon.post; g.fillRect(6, 8, 4, 40);
+    g.fillStyle = P.pylon.lamp; g.fillRect(4, 0, 8, 8);
+    g.fillStyle = P.pylon.core; g.fillRect(6, 2, 4, 4);
+    g.fillStyle = P.pylon.lamp; for (let y = 14; y < 48; y += 10) g.fillRect(5, y, 6, 2);
     return PX(new THREE.CanvasTexture(c));
   }
   if (kind === 'palm') {
     const [c, g] = canvas(32, 48);
-    g.fillStyle = '#19e6ff';
+    g.fillStyle = P.palm.trunk;
     for (let y = 16; y < 48; y += 3) g.fillRect(15, y, 2, 2);
-    g.fillStyle = '#ff2bd6';
+    g.fillStyle = P.palm.fronds;
     const fronds = [[-12, 4], [12, 4], [-9, -4], [9, -4], [0, -8]];
     for (const [fx, fy] of fronds) for (let t = 0; t <= 1; t += 0.08) g.fillRect(16 + fx * t, 16 + fy * t + 6 * t * t, 2, 2);
     return PX(new THREE.CanvasTexture(c));
   }
   if (kind === 'ship') {
     const [c, g] = canvas(48, 16);
-    g.fillStyle = '#3a3150'; g.fillRect(6, 6, 36, 6);
-    g.fillStyle = '#5a4e7a'; g.fillRect(14, 3, 18, 4);
-    g.fillStyle = '#6bf3ff'; g.fillRect(16, 4, 10, 2);
-    g.fillStyle = '#ff6b2b'; g.fillRect(2, 7, 4, 4);
+    g.fillStyle = P.ship.hull; g.fillRect(6, 6, 36, 6);
+    g.fillStyle = P.ship.top; g.fillRect(14, 3, 18, 4);
+    g.fillStyle = P.ship.window; g.fillRect(16, 4, 10, 2);
+    g.fillStyle = P.ship.engine; g.fillRect(2, 7, 4, 4);
     g.fillStyle = '#fff'; g.fillRect(42, 8, 2, 2);
     return PX(new THREE.CanvasTexture(c));
   }
   if (kind === 'blimp') {
     const [c, g] = canvas(64, 24);
-    g.fillStyle = '#2d2440'; g.beginPath(); g.ellipse(32, 12, 30, 10, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#0a0612'; g.fillRect(14, 7, 36, 10);
-    g.fillStyle = '#ffcf6b'; g.font = 'bold 9px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('BUY CHROME', 32, 12);
+    g.fillStyle = P.blimp.body; g.beginPath(); g.ellipse(32, 12, 30, 10, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = P.blimp.panel; g.fillRect(14, 7, 36, 10);
+    g.fillStyle = P.blimp.text; g.font = 'bold 9px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(P.id === 'coastal' ? 'SURF CLUB' : 'BUY CHROME', 32, 12);
+    return PX(new THREE.CanvasTexture(c));
+  }
+  if (kind === 'cloud') {
+    // soft blocky cloud bank, built from overlapping rectangles like a painted sky
+    const [c, g] = canvas(96, 48);
+    const cols = P.cloud;
+    const blocks = 26;
+    for (let i = 0; i < blocks; i++) {
+      const w = 14 + Math.random() * 30, h = 6 + Math.random() * 14;
+      const x = 4 + Math.random() * (92 - w), y = 10 + Math.random() * (34 - h) + (Math.abs(x + w / 2 - 48) / 48) * 8;
+      g.globalAlpha = 0.85;
+      g.fillStyle = cols[i % cols.length];
+      g.fillRect(x | 0, y | 0, w | 0, h | 0);
+    }
+    g.globalAlpha = 1;
     return PX(new THREE.CanvasTexture(c));
   }
   if (kind === 'fish') {
     const [c, g] = canvas(32, 32);
-    const cols = ['#ffcf6b', '#6bf3ff', '#ff6bd9'];
+    const cols = P.fish;
     for (let i = 0; i < 7; i++) {
       const x = 3 + (i * 11) % 24, y = 4 + (i * 7) % 24;
       g.fillStyle = cols[i % 3];
       g.fillRect(x, y, 5, 3); g.fillRect(x + 5, y - 1, 2, 5);
-      g.fillStyle = '#000'; g.fillRect(x + 1, y + 1, 1, 1);
+      g.fillStyle = '#334'; g.fillRect(x + 1, y + 1, 1, 1);
     }
     return PX(new THREE.CanvasTexture(c));
   }
@@ -160,14 +186,14 @@ export function makeSprite(name: string): THREE.Texture {
     const [c, g] = canvas(16, 64);
     for (let y = 0; y < 64; y++) {
       const x = 7 + Math.round(Math.sin(y / 6) * 3);
-      g.fillStyle = y % 9 === 0 ? '#7dff9a' : '#1f8a5a'; g.fillRect(x, y, 3, 1);
-      if (y % 7 === 3) { g.fillStyle = '#2fbf6a'; g.fillRect(x + (y % 14 ? 3 : -3), y, 3, 2); }
+      g.fillStyle = y % 9 === 0 ? P.kelp.tip : P.kelp.stem; g.fillRect(x, y, 3, 1);
+      if (y % 7 === 3) { g.fillStyle = P.kelp.leaf; g.fillRect(x + (y % 14 ? 3 : -3), y, 3, 2); }
     }
     return PX(new THREE.CanvasTexture(c));
   }
   if (kind === 'loot') {
     const [c, g] = canvas(16, 16);
-    const col = parts[2] === 'health' ? '#55ff7a' : '#ffcf2b';
+    const col = parts[2] === 'health' ? P.loot.health : P.loot.speed;
     g.fillStyle = col;
     if (parts[2] === 'health') { g.fillRect(6, 2, 4, 12); g.fillRect(2, 6, 12, 4); }
     else { g.beginPath(); g.moveTo(9, 1); g.lineTo(3, 9); g.lineTo(8, 9); g.lineTo(6, 15); g.lineTo(13, 6); g.lineTo(8, 6); g.closePath(); g.fill(); }
@@ -177,7 +203,7 @@ export function makeSprite(name: string): THREE.Texture {
 }
 
 /** Text label sprite (name tags, holo billboards). */
-export function makeLabel(text: string, color = '#ffffff', bg = 'rgba(10,4,20,0.6)'): THREE.Texture {
+export function makeLabel(text: string, color = '#ffffff', bg = P.labelBg): THREE.Texture {
   const [c, g] = canvas(128, 24);
   g.font = 'bold 14px monospace';
   g.fillStyle = bg; g.fillRect(0, 0, 128, 24);

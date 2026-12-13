@@ -5,9 +5,13 @@ import { TouchControls, isTouchDevice } from './game/touch';
 import { CAMERA_ORDER } from './render/camera';
 import { Settings, loadSettings, saveSettings } from './game/settings';
 import { SettingsPanel } from './ui/settingsPanel';
+import { setPalette } from './render/palette';
 
 async function boot() {
   const params = readParams();
+  // palette must be chosen before any art is generated
+  const settings = loadSettings();
+  setPalette(new URLSearchParams(location.search).get('palette') ?? settings.palette);
   const assets = await Assets.load();
   const container = document.getElementById('game')!;
   const game = new Game(container, assets, params);
@@ -31,6 +35,10 @@ async function boot() {
   const fly = params.mode === 'fly';
   document.body.classList.toggle('fly', fly);
   document.getElementById(fly ? 'mode-fly' : 'mode-drive')!.classList.add('active');
+  if (settings.palette === 'coastal') {
+    document.querySelector('#mode-drive small')!.textContent = 'Coast Loop';
+    document.querySelector('#mode-fly small')!.textContent = 'Lagoon Run · underwater';
+  }
   // keep other URL options when switching modes
   const q = new URLSearchParams(location.search);
   q.delete('mode');
@@ -39,8 +47,9 @@ async function boot() {
   (document.getElementById('mode-fly') as HTMLAnchorElement).href = '?mode=fly' + (rest ? '&' + rest : '');
 
   // ---- settings (saved) ----
-  const settings = loadSettings();
+  const bootPalette = settings.palette;
   const applySettings = (st: Settings) => {
+    if (st.palette !== bootPalette) { saveSettings(st); location.reload(); return; }
     game.input.settings = st;
     if (game.renderer.rig.preset !== st.camera) { game.renderer.rig.preset = st.camera; game.renderer.rig.snap(); }
     game.renderer.rig.speedLines = st.speedLines;

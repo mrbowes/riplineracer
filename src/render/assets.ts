@@ -93,6 +93,9 @@ export class Assets {
     return t;
   }
 
+  /** True if the asset was loaded from a real file (not a placeholder). */
+  isFile(id: string) { return this.report.some((r) => r.id === id && r.source === 'file'); }
+
   /** URL of a real audio file, or null to use the synth placeholder. */
   audioUrl(id: string): string | null {
     return this.audio.get(id) ?? null;
