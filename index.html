@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ripline Racer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="game"></div>
+
+  <div id="hud" class="hidden">
+    <div id="hud-tl" class="panel">
+      <div class="row"><span class="lbl">LAP</span> <span id="h-lap">0</span></div>
+      <div class="row"><span class="lbl">TIME</span> <span id="h-laptime">0:00.0</span></div>
+      <div class="row"><span class="lbl">BEST</span> <span id="h-best">--</span></div>
+      <div class="row"><span class="lbl">CLEAN</span> <span id="h-clean">x1.0</span></div>
+      <div class="row"><span class="lbl">BOUNTY</span> <span id="h-bounty">$0</span></div>
+    </div>
+    <div id="hud-tc"><span class="lbl">RACE ENDS IN</span> <span id="h-race">2:00:00</span></div>
+    <div id="hud-tr" class="panel">
+      <div id="lb-title">TOTAL SCORE <small>[TAB]</small></div>
+      <ol id="lb"></ol>
+    </div>
+    <div id="hud-bl" class="panel">
+      <div id="h-speed">0</div><div class="unit">KM/H</div>
+      <div class="bar"><div id="h-health"></div></div>
+      <div id="h-perks"></div>
+    </div>
+    <div id="hud-bc">
+      <div class="rip" id="rip-q"><div class="key">Q</div><div class="fill"></div><div class="state">READY</div></div>
+      <div class="rip" id="rip-e"><div class="key">E</div><div class="fill"></div><div class="state">READY</div></div>
+    </div>
+    <div id="hud-br" class="panel">
+      <div class="row"><span class="lbl">BANKED</span> <span id="h-banked">0</span></div>
+      <div class="row risk"><span class="lbl">AT RISK</span> <span id="h-unbanked">+0</span></div>
+      <div class="row"><span class="lbl">CREDITS</span> <span id="h-credits">0</span></div>
+    </div>
+    <div id="toasts"></div>
+    <div id="feed"></div>
+    <div id="offer" class="hidden">
+      <div id="offer-title">LAP COMPLETE — CHOOSE AN UPGRADE</div>
+      <div id="offer-cards"></div>
+      <div id="offer-timer"><div></div></div>
+    </div>
+    <div id="wrecked" class="hidden"><div class="big">WRECKED</div><div id="wrecked-by"></div></div>
+  </div>
+
+  <div id="start" class="screen">
+    <h1>RIPLINE<br/>RACER</h1>
+    <p class="tag">2-hour race. Drop in any time. Rack up points. Don't get clotheslined.</p>
+    <div id="race-status"></div>
+    <div class="join">
+      <input id="name" maxlength="12" placeholder="YOUR NAME" />
+      <button id="drop-in">DROP IN</button>
+    </div>
+    <div class="controls">
+      <div><b>W / S</b> throttle / brake</div>
+      <div><b>A / D</b> steer</div>
+      <div><b>RIGHT MOUSE / SHIFT</b> power turn</div>
+      <div><b>SPACE</b> jump</div>
+      <div><b>Q / E</b> hold to ripline left / right</div>
+      <div><b>1 2 3</b> pick upgrade after a lap</div>
+      <div><b>TAB</b> leaderboards &nbsp; <b>M</b> mute</div>
+      <div class="dim">Gamepad: stick, RT/LT, A jump, LB/RB ripline, B power turn</div>
+    </div>
+    <div class="tips">
+      <p><b>Ripline</b> — Hold Q/E to latch a pillar or wall. Swing around pillars and <b>release while pointing down-track</b> to whip forward. While it's connected your line is a barrier: anyone who drives into it gets wrecked — jump over enemy lines.</p>
+      <p><b>Points</b> bank when you finish a lap. Die and you lose your unbanked points and half your perks. Clean laps stack a multiplier. Survivors carry a bounty.</p>
+    </div>
+    <div id="loading">Loading…</div>
+  </div>
+
+  <div id="results" class="screen hidden">
+    <h2>RACE OVER</h2>
+    <ol id="results-list"></ol>
+    <p id="results-next"></p>
+  </div>
+
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

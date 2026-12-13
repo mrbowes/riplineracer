@@ -1,0 +1,85 @@
+:root {
+  --cyan: #6bf3ff;
+  --pink: #ff2bd6;
+  --gold: #ffcf2b;
+  --green: #55ff7a;
+  --red: #ff2040;
+  --ink: #0a0414;
+  --head: 'Press Start 2P', monospace;
+  --body: 'VT323', monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; font-family: var(--body); }
+#game { position: fixed; inset: 0; }
+#game-canvas { width: 100% !important; height: 100% !important; image-rendering: pixelated; display: block; }
+.hidden { display: none !important; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; font-size: 22px; text-shadow: 2px 2px 0 #000; }
+.panel { position: absolute; background: rgba(10, 4, 20, 0.55); border: 2px solid rgba(107, 243, 255, 0.35); padding: 8px 12px; }
+.lbl { color: var(--cyan); font-family: var(--head); font-size: 10px; margin-right: 6px; }
+.row { display: flex; justify-content: space-between; gap: 16px; line-height: 1.15; }
+#hud-tl { top: 14px; left: 14px; min-width: 190px; }
+#hud-tc { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); font-size: 26px; }
+#hud-tr { top: 14px; right: 14px; width: 270px; }
+#lb-title { font-family: var(--head); font-size: 10px; color: var(--pink); margin-bottom: 6px; }
+#lb-title small { color: #888; }
+#lb { margin: 0; padding-left: 0; list-style: none; font-size: 20px; }
+#lb .pos { color: #888; display: inline-block; width: 26px; }
+#lb li { display: flex; justify-content: space-between; }
+#lb li.me { color: var(--gold); }
+#hud-bl { bottom: 14px; left: 14px; width: 240px; }
+#h-speed { font-family: var(--head); font-size: 34px; color: #fff; display: inline-block; }
+.unit { display: inline-block; font-family: var(--head); font-size: 10px; color: var(--cyan); margin-left: 6px; }
+.bar { height: 14px; background: #2a0b18; border: 2px solid #000; margin-top: 8px; }
+#h-health { height: 100%; width: 100%; background: linear-gradient(90deg, var(--red), var(--gold) 40%, var(--green)); background-size: 240px 100%; transition: width 0.1s; }
+#h-perks { margin-top: 6px; font-size: 16px; color: #ccc; min-height: 18px; }
+#hud-br { bottom: 14px; right: 14px; min-width: 220px; }
+.risk span:last-child { color: var(--gold); }
+#hud-bc { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 18px; }
+.rip { position: relative; width: 92px; height: 58px; background: rgba(10, 4, 20, 0.6); border: 2px solid var(--pink); overflow: hidden; }
+.rip .key { position: absolute; top: 4px; left: 6px; font-family: var(--head); font-size: 16px; z-index: 2; }
+.rip .state { position: absolute; bottom: 4px; right: 6px; font-size: 16px; z-index: 2; }
+.rip .fill { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; background: rgba(255, 43, 214, 0.45); transform-origin: bottom; }
+.rip.attached { border-color: var(--cyan); box-shadow: 0 0 14px var(--cyan); }
+.rip.attached .fill { background: rgba(107, 243, 255, 0.5); }
+
+#toasts { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); text-align: center; }
+.toast { font-family: var(--head); font-size: 20px; margin: 6px 0; animation: pop 1.6s ease-out forwards; white-space: nowrap; }
+@keyframes pop { 0% { transform: scale(1.6); opacity: 0; } 10% { transform: scale(1); opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-30px); } }
+#feed { position: absolute; top: 300px; right: 14px; width: 300px; text-align: right; font-size: 19px; }
+#feed div { animation: fade 6s forwards; }
+@keyframes fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+
+#offer { position: absolute; bottom: 110px; left: 50%; transform: translateX(-50%); text-align: center; }
+#offer-title { font-family: var(--head); font-size: 11px; color: var(--gold); margin-bottom: 8px; }
+#offer-cards { display: flex; gap: 12px; }
+.card { width: 170px; padding: 10px; background: rgba(10, 4, 20, 0.85); border: 2px solid var(--gold); text-align: left; }
+.card .num { font-family: var(--head); font-size: 14px; color: var(--gold); }
+.card .name { font-family: var(--head); font-size: 10px; margin: 6px 0; }
+.card .cat { color: var(--cyan); font-size: 15px; }
+.card .desc { font-size: 18px; color: #ddd; }
+#offer-timer { height: 4px; background: #333; margin-top: 8px; }
+#offer-timer div { height: 100%; background: var(--gold); }
+
+#wrecked { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(80, 0, 20, 0.25); }
+#wrecked .big { font-family: var(--head); font-size: 48px; color: var(--red); text-shadow: 4px 4px 0 #000; }
+#wrecked-by { font-size: 28px; margin-top: 10px; }
+
+.screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(20, 4, 40, 0.55), rgba(0, 0, 0, 0.85)); padding: 20px; text-align: center; }
+.screen h1 { font-family: var(--head); font-size: 54px; line-height: 1.2; margin: 0 0 10px; color: var(--cyan); text-shadow: 4px 4px 0 var(--pink), 8px 8px 0 #000; }
+.screen h2 { font-family: var(--head); color: var(--gold); }
+.tag { font-size: 26px; color: #ddd; margin: 4px 0 12px; }
+#race-status { font-size: 22px; color: var(--gold); margin-bottom: 14px; min-height: 26px; }
+.join { display: flex; gap: 10px; margin-bottom: 18px; }
+.join input { font-family: var(--head); font-size: 14px; padding: 12px; background: #120820; color: #fff; border: 2px solid var(--cyan); width: 220px; text-transform: uppercase; }
+.join button, .screen button { font-family: var(--head); font-size: 16px; padding: 12px 24px; background: var(--pink); color: #fff; border: none; cursor: pointer; box-shadow: 4px 4px 0 #000; }
+.join button:hover { background: var(--cyan); color: #000; }
+.join button:disabled { opacity: 0.4; cursor: wait; }
+.controls { display: grid; grid-template-columns: repeat(2, auto); gap: 4px 30px; font-size: 21px; text-align: left; margin-bottom: 12px; }
+.controls b { color: var(--cyan); }
+.controls .dim { grid-column: span 2; color: #999; }
+.tips { max-width: 760px; font-size: 20px; color: #ccc; text-align: left; }
+.tips b { color: var(--gold); }
+#loading { margin-top: 10px; color: #999; font-size: 20px; }
+#results-list { font-size: 26px; text-align: left; min-width: 420px; }
+#results-list li { display: flex; justify-content: space-between; }

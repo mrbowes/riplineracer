@@ -1,0 +1,80 @@
+# Ripline Racer
+
+A futuristic racebike battle game: 2-hour drop-in races, ripline swings and clotheslines, roguelite upgrades every lap. Built with TypeScript + Three.js, runs in the browser.
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # simulation tests
+npm run build      # production build in dist/
+```
+
+## Controls
+
+| Action | Keyboard / mouse | Gamepad |
+|---|---|---|
+| Throttle / brake | W / S (or ↑ / ↓) | RT / LT |
+| Steer | A / D (or ← / →) | Left stick |
+| Power turn (drift) | Hold right mouse or Shift | B or X |
+| Jump | Space | A |
+| Ripline left / right | Hold Q / E | LB / RB |
+| Pick an upgrade after a lap | 1 / 2 / 3 | D-pad ← ↑ → |
+| Cycle leaderboards | Tab | |
+| Mute | M | |
+
+## How it plays
+
+- **Ripline:** Hold Q or E to fire a line at the best anchor on that side: a pillar first, otherwise the wall. Let go of the key to release it.
+  - **Speed:** If you latch a pillar from far away, the line reels in and you swing faster around it. Releasing while you're pointed down-track gives you an extra boost ("WHIP!").
+  - **Battle:** While your line is connected, it acts as a barrier. Anyone except you who drives through it takes heavy damage and slows down. Jump to clear enemy lines.
+  - The line snaps after 4 seconds. After you release it, there's a 2-second cooldown.
+- **Scoring:** You earn points for laps, for damage you deal, for takedowns, and for knocking riders off the track (into the gap, or off the loop when they're too slow). Points stay **at risk** until you finish a lap, which **banks** them.
+- **Clean laps:** Each consecutive lap without getting hit raises your lap-points multiplier by 10%, up to 2×.
+- **Bounty:** Every lap you survive raises your bounty. Whoever wrecks you collects it.
+- **Death:** You lose your unbanked points and half your perks, then respawn just ahead.
+- **Upgrades:** After each lap, pick 1 of 3 cards: handling, speed, acceleration, defense, health, or ripline perks. They last until you die or the race ends.
+- **Loot:** Drive through the crystals on the track. Yellow gives a speed boost; green repairs your bike.
+- **Credits:** You keep 10% of your banked points as persistent credits, saved in the browser. They're for cosmetics later.
+- **Leaderboards:** Press Tab to switch between total score, best lap, and points per minute. The last two give late joiners something to compete for.
+
+## URL options (for testing)
+
+| Param | Effect |
+|---|---|
+| `?bikeAnchors=1` | Lets you ripline other riders (tether them; they can cut the line by jumping) |
+| `?bots=12` | Number of AI riders |
+| `?raceMinutes=5` | Shorter race window, to test race end and reset |
+| `?env=underwater` / `?env=alien` | Preview the other environment palettes |
+| `?pixel=1` | Full resolution (default `0.5` gives the chunky retro look) |
+| `?bloom=0` | Turns off glow (faster on weak GPUs) |
+| `?field=0` | Don't seed the bots with a fake "race in progress" history |
+| `?autopilot=1` | An AI drives your bike (for demos and screenshots) |
+
+## Project layout
+
+```
+src/
+  sim/        game rules: no rendering, seeded RNG, fixed 60 Hz tick (server-ready)
+    config.ts   ALL gameplay tunables (speeds, damage, cooldowns, scoring)
+    track.ts    track builder: pieces -> (s, d, h) track space
+    world.ts    physics, ripline, combat, laps, scoring, loot
+    bots.ts     AI riders (they produce the same inputs a human does)
+    upgrades.ts roguelite upgrade cards
+  render/     three.js: track mesh, environments, bikes, camera, effects
+    assets.ts   loads art by ID from public/assets/manifest.json
+    placeholders.ts  built-in generated art used when a file is missing
+  game/       main loop, input, profile/save
+  ui/         HUD + screens
+  audio/      synth audio + file-based SFX
+  content/tracks/  level files (JSON)
+public/assets/     your art goes here (see docs/ASSETS.md)
+docs/              design notes, asset guide, level format
+```
+
+More docs:
+
+- [docs/DESIGN.md](docs/DESIGN.md): game design and the decisions made so far
+- [docs/ASSETS.md](docs/ASSETS.md): how to swap in your own art and audio
+- [docs/LEVELS.md](docs/LEVELS.md): the track file format

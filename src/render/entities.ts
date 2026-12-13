@@ -1,0 +1,278 @@
+// Visuals for bikes, riplines, loot and particles.
+
+import * as THREE from 'three';
+import { Track } from '../sim/track';
+import { World } from '../sim/world';
+import { Bike, Loot } from '../sim/types';
+import { Assets, tintBike } from './assets';
+import { makeLabel } from './placeholders';
+
+export interface Pose { s: number; d: number; h: number; heading: number }
+
+const _m = new THREE.Matrix4();
+const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** World transform for a track-space pose. Returns forward/up/right in world space. */
+export function poseToWorld(track: Track, p: Pose, out: THREE.Object3D) {
+  const f = track.frame(p.s);
+  const c = Math.cos(p.heading), sn = Math.sin(p.heading);
+  const fwd = new THREE.Vector3(f.tan.x * c + f.right.x * sn, f.tan.y * c + f.right.y * sn, f.tan.z * c + f.right.z * sn);
+  const up = new THREE.Vector3(f.up.x, f.up.y, f.up.z);
+  const right = new THREE.Vector3().crossVectors(fwd, up).normalize();
+  const w = track.worldPoint(p.s, p.d, p.h);
+  out.position.set(w.x, w.y, w.z);
+  _m.makeBasis(_x.copy(right), _y.copy(up), _z.copy(fwd).negate());
+  out.quaternion.setFromRotationMatrix(_m);
+  return { fwd, up, right };
+}
+
+export class BikeView {
+  readonly root = new THREE.Group();
+  private lean = new THREE.Group();
+  private model: THREE.Object3D;
+  private wheels: THREE.Object3D[] = [];
+  private flame: THREE.Mesh;
+  private tag: THREE.Sprite | null = null;
+  private tagText = '';
+  private shadow: THREE.Mesh;
+  private rope: THREE.Mesh;
+  private ropeGlow: THREE.Mesh;
+  private fall: { start: THREE.Vector3; vel: THREE.Vector3; t: number; spin: THREE.Vector3 } | null = null;
+  readonly color: number;
+  readonly worldPos = new THREE.Vector3();
+  readonly worldFwd = new THREE.Vector3(0, 0, -1);
+  readonly worldUp = new THREE.Vector3(0, 1, 0);
+  readonly worldVelDir = new THREE.Vector3(0, 0, -1);
+
+  constructor(private scene: THREE.Scene, assets: Assets, bike: Bike, isLocal: boolean) {
+    this.color = bike.color;
+    const bikeId = isLocal ? 'bike.starter' : 'bike.cruiser';
+    this.model = assets.model(bikeId);
+    tintBike(this.model, isLocal ? { glow: bike.color } : { paint: new THREE.Color(bike.color).multiplyScalar(0.35).getHex(), glow: bike.color });
+    const rider = assets.model('rider.base');
+    const mount = this.model.getObjectByName('rider_mount');
+    if (mount) mount.add(rider); else { rider.position.set(0, 0.9, 0.15); this.model.add(rider); }
+    this.model.traverse((o) => { if (o.name === 'wheel_front' || o.name === 'wheel_rear') this.wheels.push(o); });
+
+    const flameMat = new THREE.MeshBasicMaterial({ color: bike.color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.flame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1, 6), flameMat);
+    this.flame.rotation.x = Math.PI / 2;
+    this.flame.position.set(0, 0.45, 1.6);
+    this.model.add(this.flame);
+
+    this.lean.add(this.model);
+    this.root.add(this.lean);
+
+    if (!isLocal) {
+      this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true }));
+      this.tag.scale.set(4, 0.75, 1);
+      this.tag.position.set(0, 3, 0);
+      this.root.add(this.tag);
+    }
+
+    this.shadow = new THREE.Mesh(new THREE.CircleGeometry(1.3, 12), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false }));
+    scene.add(this.shadow);
+
+    const ropeGeo = new THREE.CylinderGeometry(0.06, 0.06, 1, 5, 1, true).translate(0, 0.5, 0);
+    this.rope = new THREE.Mesh(ropeGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(bike.color).multiplyScalar(2.5) }));
+    const glowGeo = new THREE.CylinderGeometry(0.22, 0.22, 1, 5, 1, true).translate(0, 0.5, 0);
+    this.ropeGlow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ color: bike.color, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.rope.visible = this.ropeGlow.visible = false;
+    scene.add(this.rope, this.ropeGlow);
+    scene.add(this.root);
+  }
+
+  dispose() {
+    this.scene.remove(this.root, this.shadow, this.rope, this.ropeGlow);
+  }
+
+  update(world: World, b: Bike, pose: Pose, dt: number, time: number, anchorWorld: (b: Bike) => THREE.Vector3 | null) {
+    const track = world.track;
+    const speed = Math.hypot(b.vs, b.vd);
+
+    if (b.state === 'falling') {
+      if (!this.fall) {
+        this.fall = {
+          start: this.root.position.clone(),
+          vel: this.worldFwd.clone().multiplyScalar(speed * 0.8),
+          t: 0,
+          spin: new THREE.Vector3(Math.random() * 4 - 2, Math.random() * 4 - 2, Math.random() * 6 - 3),
+        };
+      }
+      const f = this.fall;
+      f.t += dt;
+      this.root.position.copy(f.start).addScaledVector(f.vel, f.t).addScaledVector(UP, -15 * f.t * f.t);
+      this.root.rotation.x += f.spin.x * dt; this.root.rotation.y += f.spin.y * dt; this.root.rotation.z += f.spin.z * dt;
+      this.root.visible = true;
+      this.shadow.visible = false;
+      this.rope.visible = this.ropeGlow.visible = false;
+      this.worldPos.copy(this.root.position);
+      return;
+    }
+    this.fall = null;
+    if (b.state === 'dead') {
+      this.root.visible = false; this.shadow.visible = false;
+      this.rope.visible = this.ropeGlow.visible = false;
+      return;
+    }
+
+    this.root.visible = true;
+    const basis = poseToWorld(track, pose, this.root);
+    this.worldPos.copy(this.root.position);
+    this.worldFwd.copy(basis.fwd);
+    this.worldUp.copy(basis.up);
+    const fr = track.frame(pose.s);
+    const vh = Math.atan2(b.vd, b.vs);
+    this.worldVelDir.set(
+      fr.tan.x * Math.cos(vh) + fr.right.x * Math.sin(vh),
+      fr.tan.y * Math.cos(vh) + fr.right.y * Math.sin(vh),
+      fr.tan.z * Math.cos(vh) + fr.right.z * Math.sin(vh),
+    );
+
+    // lean into turns, pitch with vertical speed, swing lean when tethered
+    let leanAmt = -b.steerVisual * 0.5;
+    if (b.rip.phase === 'attached') leanAmt = -b.rip.side * 0.6;
+    this.lean.rotation.z += (leanAmt - this.lean.rotation.z) * Math.min(1, dt * 10);
+    this.lean.rotation.x = b.grounded ? 0 : Math.max(-0.4, Math.min(0.4, b.vh * 0.02));
+    this.lean.position.y = Math.abs(Math.sin(this.lean.rotation.z)) * -0.1;
+
+    for (const w of this.wheels) w.rotation.x -= (speed / 0.45) * dt;
+    const boosting = b.boostTimer > 0;
+    const fl = boosting ? 2.6 + Math.random() * 0.8 : 0.4 + Math.random() * 0.3 + speed / 160;
+    this.flame.scale.set(boosting ? 1.6 : 1, fl, boosting ? 1.6 : 1);
+    this.flame.position.z = 1.3 + fl / 2;
+
+    this.model.visible = b.invulnTimer > 0 ? Math.floor(time * 16) % 2 === 0 : true;
+
+    // shadow on the surface
+    const ground = track.groundAt(pose.s);
+    this.shadow.visible = ground !== null;
+    if (ground !== null) {
+      const sp = track.worldPoint(pose.s, pose.d, ground + 0.06);
+      this.shadow.position.set(sp.x, sp.y, sp.z);
+      this.shadow.lookAt(sp.x + fr.up.x, sp.y + fr.up.y, sp.z + fr.up.z);
+      const hAbove = Math.max(0, pose.h - ground);
+      const sc = 1 / (1 + hAbove * 0.15);
+      this.shadow.scale.setScalar(sc);
+      (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.5 * sc;
+    }
+
+    // name tag
+    if (this.tag) {
+      const bounty = world.bounty(b);
+      const text = bounty > 0 ? `${b.name}  $${bounty}` : b.name;
+      if (text !== this.tagText) {
+        this.tagText = text;
+        const mat = this.tag.material as THREE.SpriteMaterial;
+        mat.map?.dispose();
+        mat.map = makeLabel(text, '#' + new THREE.Color(b.color).getHexString(), 'rgba(10,4,20,0.55)');
+        mat.needsUpdate = true;
+      }
+    }
+
+    // ripline
+    const r = b.rip;
+    const anchor = (r.phase === 'flying' || r.phase === 'attached') ? anchorWorld(b) : null;
+    if (anchor) {
+      const start = this.root.position.clone().addScaledVector(basis.up, 1.0).addScaledVector(basis.right, r.side * 0.35);
+      let end = anchor;
+      if (r.phase === 'flying') end = start.clone().lerp(anchor, Math.min(1, r.flightTime / Math.max(1e-3, r.flightDuration)));
+      const dir = end.clone().sub(start);
+      const len = dir.length();
+      dir.normalize();
+      for (const m of [this.rope, this.ropeGlow]) {
+        m.visible = true;
+        m.position.copy(start);
+        m.quaternion.setFromUnitVectors(UP, dir);
+        m.scale.set(1, len, 1);
+      }
+      const pulse = r.phase === 'attached' ? 0.25 + Math.sin(time * 30) * 0.08 : 0.15;
+      (this.ropeGlow.material as THREE.MeshBasicMaterial).opacity = pulse;
+    } else {
+      this.rope.visible = this.ropeGlow.visible = false;
+    }
+  }
+}
+
+export class LootView {
+  readonly group = new THREE.Group();
+  private crystal: THREE.Mesh;
+  private icon: THREE.Sprite;
+  constructor(scene: THREE.Scene, assets: Assets, private loot: Loot) {
+    this.crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.9), new THREE.MeshStandardMaterial({ emissiveIntensity: 2.2, transparent: true, opacity: 0.85 }));
+    this.icon = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false }));
+    this.icon.scale.set(1.2, 1.2, 1);
+    this.group.add(this.crystal, this.icon);
+    this.setKind(assets);
+    scene.add(this.group);
+  }
+  private kind = '';
+  private assets!: Assets;
+  setKind(assets: Assets) {
+    this.assets = assets;
+    this.kind = this.loot.kind;
+    const col = this.loot.kind === 'health' ? 0x55ff7a : 0xffcf2b;
+    const m = this.crystal.material as THREE.MeshStandardMaterial;
+    m.color.setHex(col); m.emissive.setHex(col);
+    (this.icon.material as THREE.SpriteMaterial).map = assets.texture(this.loot.kind === 'health' ? 'sprite.loot.health' : 'sprite.loot.speed');
+    (this.icon.material as THREE.SpriteMaterial).needsUpdate = true;
+  }
+  update(track: Track, time: number) {
+    if (this.kind !== this.loot.kind) this.setKind(this.assets);
+    this.group.visible = this.loot.active;
+    if (!this.loot.active) return;
+    const p = track.worldPoint(this.loot.s, this.loot.d, 1.4 + Math.sin(time * 3 + this.loot.id) * 0.25);
+    this.group.position.set(p.x, p.y, p.z);
+    this.crystal.rotation.y = time * 2.5;
+    this.crystal.rotation.x = time * 1.3;
+  }
+}
+
+/** Cheap additive particles for sparks and wrecks. */
+export class Particles {
+  private max = 900;
+  private pos = new Float32Array(this.max * 3);
+  private col = new Float32Array(this.max * 3);
+  private vel = new Float32Array(this.max * 3);
+  private life = new Float32Array(this.max);
+  private next = 0;
+  readonly points: THREE.Points;
+  constructor(scene: THREE.Scene) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+    this.points = new THREE.Points(g, new THREE.PointsMaterial({
+      size: 0.45, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+    }));
+    this.points.frustumCulled = false;
+    scene.add(this.points);
+  }
+  burst(at: THREE.Vector3, color: number, count: number, speed: number, baseVel?: THREE.Vector3) {
+    const c = new THREE.Color(color).multiplyScalar(2);
+    for (let i = 0; i < count; i++) {
+      const k = this.next; this.next = (this.next + 1) % this.max;
+      this.pos.set([at.x, at.y, at.z], k * 3);
+      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize().multiplyScalar(speed * (0.3 + Math.random()));
+      if (baseVel) v.add(baseVel);
+      this.vel.set([v.x, v.y, v.z], k * 3);
+      this.col.set([c.r, c.g, c.b], k * 3);
+      this.life[k] = 0.4 + Math.random() * 0.6;
+    }
+  }
+  update(dt: number) {
+    for (let i = 0; i < this.max; i++) {
+      if (this.life[i] <= 0) continue;
+      this.life[i] -= dt;
+      this.vel[i * 3 + 1] -= 20 * dt;
+      this.pos[i * 3] += this.vel[i * 3] * dt;
+      this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
+      this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
+      const fade = Math.max(0, Math.min(1, this.life[i] * 2));
+      this.col[i * 3] *= 0.97 + 0.03 * fade; this.col[i * 3 + 1] *= 0.95; this.col[i * 3 + 2] *= 0.95;
+      if (this.life[i] <= 0) { this.pos[i * 3 + 1] = -9999; }
+    }
+    this.points.geometry.attributes.position.needsUpdate = true;
+    this.points.geometry.attributes.color.needsUpdate = true;
+  }
+}

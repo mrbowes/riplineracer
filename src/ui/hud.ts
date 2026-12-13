@@ -1,0 +1,188 @@
+// DOM heads-up display.
+
+import { World } from '../sim/world';
+import { Bike, GameEvent } from '../sim/types';
+import { UPGRADES, UpgradeId } from '../sim/upgrades';
+import { CONFIG } from '../sim/config';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+export const fmtTime = (t: number) => {
+  if (!t) return '--';
+  const m = Math.floor(t / 60), s = t - m * 60;
+  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
+};
+const fmtClock = (t: number) => {
+  t = Math.max(0, Math.floor(t));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+};
+const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+
+export type BoardMode = 'total' | 'best' | 'ppm';
+
+/** Points per minute since the bike joined (minimum 1 minute so new joiners aren't inflated). */
+export const pointsPerMinute = (w: World, b: Bike) => b.scoreBanked / Math.max(1, (w.time - b.joinTime) / 60);
+
+export class Hud {
+  mode: BoardMode = 'total';
+  private lastUpdate = 0;
+  private offerKey = '';
+
+  show(on: boolean) { $('hud').classList.toggle('hidden', !on); }
+
+  cycleBoard() {
+    this.mode = this.mode === 'total' ? 'best' : this.mode === 'best' ? 'ppm' : 'total';
+  }
+
+  toast(text: string, color = '#fff') {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = text;
+    el.style.color = color;
+    $('toasts').appendChild(el);
+    setTimeout(() => el.remove(), 1700);
+    while ($('toasts').children.length > 4) $('toasts').firstChild?.remove();
+  }
+
+  feed(html: string) {
+    const el = document.createElement('div');
+    el.innerHTML = html;
+    $('feed').prepend(el);
+    setTimeout(() => el.remove(), 6000);
+    while ($('feed').children.length > 6) $('feed').lastChild?.remove();
+  }
+
+  handleEvents(w: World, events: GameEvent[], me: number | null) {
+    const name = (id: number | null) => {
+      const b = id !== null ? w.bike(id) : undefined;
+      return b ? `<span style="color:${hex(b.color)}">${b.name}</span>` : 'the track';
+    };
+    for (const e of events) {
+      if (e.type === 'wrecked') {
+        const how = e.cause === 'fell' ? 'knocked off' : e.cause === 'line' ? 'clotheslined' : 'wrecked';
+        if (e.killer !== null) this.feed(`${name(e.killer)} ${how} ${name(e.victim)} <span style="color:#ffcf2b">+${e.points}</span>`);
+        else this.feed(`${name(e.victim)} ${e.cause === 'fell' ? 'fell off' : 'crashed'}`);
+        if (e.victim === me) {
+          $('wrecked').classList.remove('hidden');
+          $('wrecked-by').innerHTML = e.killer !== null ? `${how} by ${name(e.killer)}` : e.cause === 'fell' ? 'you fell off the track' : 'you crashed';
+        }
+        if (e.killer === me) this.toast(`${e.cause === 'fell' ? 'KNOCK-OFF' : 'TAKEDOWN'} +${e.points}`, '#ffcf2b');
+      }
+      if (e.type === 'respawn' && e.bike === me) $('wrecked').classList.add('hidden');
+      if (!('bike' in e) || e.bike !== me) continue;
+      switch (e.type) {
+        case 'lap':
+          this.toast(`LAP ${fmtTime(e.lapTime)}${e.best ? ' BEST!' : ''}`, e.best ? '#55ff7a' : '#fff');
+          this.toast(`BANKED +${e.points}${e.clean ? `  CLEAN x${e.multiplier.toFixed(1)}` : ''}`, '#ffcf2b');
+          break;
+        case 'ripRelease':
+          if (e.boost > 0.03) this.toast(`WHIP! +${Math.round(e.boost * 100)}%`, '#6bf3ff');
+          break;
+        case 'ripSnap': this.toast('LINE SNAPPED', '#ff6b9d'); break;
+        case 'pickup': this.toast(e.kind === 'speed' ? 'SPEED BOOST' : 'REPAIR +' + CONFIG.loot.healthAmount, e.kind === 'speed' ? '#ffcf2b' : '#55ff7a'); break;
+        case 'upgrade': this.toast(UPGRADES[e.upgrade as UpgradeId]?.name.toUpperCase() ?? e.upgrade, '#ffcf2b'); break;
+      }
+    }
+    for (const e of events) {
+      if (e.type === 'damage' && e.attacker === me && e.cause === 'line') this.toast(`LINE HIT +${Math.round(e.amount)}`, '#ff2bd6');
+    }
+  }
+
+  update(w: World, me: Bike | undefined, credits: number) {
+    const now = performance.now();
+    $('h-race').textContent = fmtClock(w.raceRemaining);
+    if (!me) return;
+
+    // fast-changing bits every frame
+    const speed = Math.hypot(me.vs, me.vd);
+    $('h-speed').textContent = String(Math.round(speed * 3.6));
+    $('h-health').style.width = `${Math.max(0, (me.health / me.stats.maxHealth) * 100)}%`;
+    this.ripUi('rip-q', me, -1);
+    this.ripUi('rip-e', me, 1);
+    this.offerUi(w, me);
+
+    if (now - this.lastUpdate < 100) return;
+    this.lastUpdate = now;
+    $('h-lap').textContent = String(me.laps + 1);
+    $('h-laptime').textContent = fmtTime(w.time - me.lapStartTime);
+    $('h-best').textContent = fmtTime(me.bestLap);
+    $('h-clean').textContent = `x${Math.min(CONFIG.scoring.cleanMax, 1 + CONFIG.scoring.cleanStep * me.cleanStreak).toFixed(1)}${me.hitThisLap ? ' ✗' : ''}`;
+    $('h-bounty').textContent = `$${w.bounty(me)}`;
+    $('h-banked').textContent = String(Math.round(me.scoreBanked));
+    $('h-unbanked').textContent = `+${Math.round(me.scoreUnbanked)}`;
+    $('h-credits').textContent = String(credits);
+    const counts = new Map<string, number>();
+    for (const u of me.upgrades) counts.set(UPGRADES[u].name, (counts.get(UPGRADES[u].name) ?? 0) + 1);
+    $('h-perks').textContent = [...counts].map(([n, c]) => (c > 1 ? `${n} x${c}` : n)).join(' · ');
+    this.board(w, me);
+  }
+
+  private ripUi(id: string, me: Bike, side: -1 | 1) {
+    const el = $(id);
+    const r = me.rip;
+    const fill = el.querySelector('.fill') as HTMLElement;
+    const state = el.querySelector('.state') as HTMLElement;
+    const active = (r.phase === 'attached' || r.phase === 'flying') && r.side === side;
+    el.classList.toggle('attached', active);
+    if (r.phase === 'cooldown') {
+      fill.style.transform = `scaleY(${1 - r.cooldown / r.cooldownMax})`;
+      state.textContent = r.cooldown.toFixed(1);
+    } else if (active) {
+      fill.style.transform = 'scaleY(1)';
+      state.textContent = r.phase === 'flying' ? '...' : 'LOCKED';
+    } else {
+      fill.style.transform = r.phase === 'ready' ? 'scaleY(1)' : 'scaleY(0.3)';
+      state.textContent = r.phase === 'ready' ? 'READY' : 'BUSY';
+    }
+  }
+
+  private offerUi(w: World, me: Bike) {
+    const o = me.offer;
+    $('offer').classList.toggle('hidden', !o);
+    if (!o) { this.offerKey = ''; return; }
+    const key = o.choices.join(',') + o.expires;
+    if (key !== this.offerKey) {
+      this.offerKey = key;
+      $('offer-cards').innerHTML = o.choices.map((id, i) => {
+        const u = UPGRADES[id];
+        return `<div class="card"><div class="num">${i + 1}</div><div class="name">${u.name}</div><div class="cat">${u.category}${u.kind === 'instant' ? ' · instant' : ''}</div><div class="desc">${u.description}</div></div>`;
+      }).join('');
+    }
+    const left = Math.max(0, o.expires - w.time) / CONFIG.upgrades.offerTimeout;
+    ($('offer-timer').firstElementChild as HTMLElement).style.width = `${left * 100}%`;
+  }
+
+  private board(w: World, me: Bike) {
+    const titles: Record<BoardMode, string> = { total: 'TOTAL SCORE', best: 'BEST LAP', ppm: 'POINTS / MIN' };
+    $('lb-title').innerHTML = `${titles[this.mode]} <small>[TAB]</small>`;
+    const rows = rank(w, this.mode).slice(0, 10);
+    if (!rows.some((r) => r.bike === me)) {
+      const all = rank(w, this.mode);
+      const i = all.findIndex((r) => r.bike === me);
+      if (i >= 0) rows[rows.length - 1] = all[i];
+    }
+    const all = rank(w, this.mode);
+    $('lb').innerHTML = rows.map((r) => {
+      const pos = all.indexOf(r) + 1;
+      return `<li class="${r.bike === me ? 'me' : ''}"><span><span class="pos">${pos}.</span> <span style="color:${hex(r.bike.color)}">${r.bike.name}</span></span><span>${r.label}</span></li>`;
+    }).join('');
+  }
+
+  showResults(w: World, nextIn: number) {
+    $('results').classList.remove('hidden');
+    $('results-list').innerHTML = rank(w, 'total').slice(0, 10)
+      .map((r) => `<li><span style="color:${hex(r.bike.color)}">${r.bike.name}</span><span>${r.label}</span></li>`).join('');
+    $('results-next').textContent = `Next race starts in ${Math.ceil(nextIn)}s`;
+  }
+  hideResults() { $('results').classList.add('hidden'); }
+}
+
+export function rank(w: World, mode: BoardMode) {
+  const list = w.bikes.map((b) => {
+    if (mode === 'best') return { bike: b, value: b.bestLap || Infinity, label: fmtTime(b.bestLap) };
+    if (mode === 'ppm') { const v = pointsPerMinute(w, b); return { bike: b, value: -v, label: v.toFixed(0) }; }
+    return { bike: b, value: -b.scoreBanked, label: String(Math.round(b.scoreBanked)) };
+  });
+  return list.sort((a, b) => a.value - b.value);
+}

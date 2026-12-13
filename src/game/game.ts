@@ -1,0 +1,236 @@
+// Glue: fixed-timestep loop that feeds inputs into the World, then renders,
+// updates the HUD and plays audio. Also handles joining, race resets and saves.
+
+import trackDef from '../content/tracks/neon-loop.json';
+import { CONFIG } from '../sim/config';
+import { Track, TrackDef } from '../sim/track';
+import { World } from '../sim/world';
+import { BotBrain, BOT_COLORS, BOT_NAMES } from '../sim/bots';
+import { GameEvent, InputState } from '../sim/types';
+import { Assets } from '../render/assets';
+import { GameRenderer } from '../render/renderer';
+import { Pose } from '../render/entities';
+import { Hud } from '../ui/hud';
+import { Input } from './input';
+import { AudioManager } from '../audio/audio';
+import { loadProfile, saveProfile, Profile } from './profile';
+import { Rng } from '../shared/math';
+
+export interface GameParams {
+  bots: number;
+  bikeAnchors: boolean;
+  raceMinutes: number;
+  pixelScale: number;
+  bloom: boolean;
+  environment?: string;
+  simulatedField: boolean;
+  autopilot: boolean;
+}
+
+export function readParams(): GameParams {
+  const q = new URLSearchParams(location.search);
+  const num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d);
+  return {
+    bots: num('bots', CONFIG.race.botCount),
+    bikeAnchors: q.get('bikeAnchors') === '1' || CONFIG.ripline.allowBikeAnchors,
+    raceMinutes: num('raceMinutes', CONFIG.race.durationMinutes),
+    pixelScale: num('pixel', 0.5),
+    bloom: q.get('bloom') !== '0',
+    environment: q.get('env') ?? undefined,
+    simulatedField: q.get('field') !== '0',
+    autopilot: q.get('autopilot') === '1',
+  };
+}
+
+const STEP = 1 / CONFIG.tickRate;
+
+export class Game {
+  readonly track: Track;
+  world!: World;
+  readonly renderer: GameRenderer;
+  readonly hud = new Hud();
+  readonly input: Input;
+  readonly audio: AudioManager;
+  private brains = new Map<number, BotBrain>();
+  private prev = new Map<number, Pose>();
+  private acc = 0;
+  private last = 0;
+  private time = 0;
+  private profile: Profile;
+  private creditsSeen = 0;
+  private resultsTimer = 0;
+  private autopilot: BotBrain | null = null;
+  private seed = 1;
+  playerId: number | null = null;
+  paused = false;
+
+  constructor(container: HTMLElement, assets: Assets, private params: GameParams) {
+    this.track = new Track(trackDef as TrackDef);
+    this.profile = loadProfile();
+    this.newWorld(true);
+    this.renderer = new GameRenderer(container, assets, this.world, {
+      pixelScale: params.pixelScale, bloom: params.bloom, environment: params.environment,
+    });
+    this.renderer.focusId = this.world.bikes[0]?.id ?? null;
+    this.input = new Input(container);
+    this.input.onTab = () => this.hud.cycleBoard();
+    this.input.onMute = () => this.audio.toggleMute();
+    this.audio = new AudioManager(assets);
+  }
+
+  get profileName() { return this.profile.name; }
+
+  private newWorld(joinInProgress: boolean) {
+    const dur = this.params.raceMinutes * 60;
+    // everyone shares one race clock: races start on fixed wall-clock boundaries
+    const elapsed = joinInProgress && CONFIG.race.alignToWallClock ? (Date.now() / 1000) % dur : 0;
+    this.world = new World(this.track, {
+      seed: this.seed++, allowBikeAnchors: this.params.bikeAnchors, raceDuration: dur, raceElapsed: elapsed,
+    });
+    this.brains.clear();
+    const rng = new Rng(Date.now() & 0xffff);
+    const names = [...BOT_NAMES].sort(() => rng.next() - 0.5);
+    for (let i = 0; i < this.params.bots; i++) {
+      const b = this.world.addBike(names[i % names.length], true, BOT_COLORS[i % BOT_COLORS.length],
+        5 + (i % 4) * 7, -9 + (i % 4) * 6 + Math.floor(i / 4) * 3);
+      b.s = this.track.safeS(b.s + Math.floor(i / 4) * 12);
+      b.vs = 20;
+      this.brains.set(b.id, new BotBrain(1000 + i * 17 + this.seed));
+      // Prototype stand-in for a race already in progress: give bots a plausible
+      // history so the leaderboards look like a real drop-in.
+      if (this.params.simulatedField && elapsed > 60) {
+        const mins = elapsed / 60;
+        b.joinTime = -elapsed * rng.range(0.4, 1);
+        const played = (0 - b.joinTime) / 60;
+        b.scoreBanked = Math.round(played * rng.range(140, 230));
+        b.laps = Math.floor(played * 2);
+        b.bestLap = rng.range(26.5, 30);
+        b.kills = Math.floor(mins * rng.range(0.05, 0.3));
+      }
+    }
+    this.playerId = null;
+    this.prev.clear();
+  }
+
+  join(name: string) {
+    this.profile.name = name || this.profile.name || 'RIDER';
+    saveProfile(this.profile);
+    if (this.playerId !== null) return;
+    const b = this.world.addBike(this.profile.name.toUpperCase().slice(0, 12), false, 0xd8f8ff, 8, 0);
+    this.playerId = b.id;
+    this.creditsSeen = 0;
+    this.renderer.localId = b.id;
+    this.renderer.focusId = b.id;
+    this.renderer.rig.snap();
+    this.hud.show(true);
+    if (this.params.autopilot) this.autopilot = new BotBrain(42, { aggression: 0.6, swinginess: 0.9, precision: 1, laneBias: 0 });
+    this.audio.start().catch(() => {});
+  }
+
+  start() {
+    this.last = performance.now();
+    const loop = (now: number) => {
+      const dt = Math.min(0.1, (now - this.last) / 1000);
+      this.last = now;
+      if (!this.paused) this.frame(dt);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  /** Advance the simulation by `seconds` and render once (used by tests / screenshots). */
+  advance(seconds: number, renderFrame = true) {
+    const steps = Math.round(seconds / STEP);
+    for (let i = 0; i < steps; i++) {
+      this.tick();
+      this.draw(STEP, renderFrame && i === steps - 1); // keep camera/particles in step
+    }
+  }
+
+  private tick() {
+    const w = this.world;
+    for (const b of w.bikes) this.prev.set(b.id, { s: b.s, d: b.d, h: b.h, heading: b.heading });
+    const inputs = new Map<number, InputState>();
+    for (const b of w.bikes) {
+      const brain = this.brains.get(b.id);
+      if (brain) inputs.set(b.id, brain.think(w, b, STEP));
+    }
+    if (this.playerId !== null) {
+      const me = w.bike(this.playerId);
+      const human = this.input.read(STEP);
+      if (me && this.autopilot) {
+        const ai = this.autopilot.think(w, me, STEP);
+        inputs.set(this.playerId, ai);
+      } else inputs.set(this.playerId, human);
+    }
+    w.step(STEP, inputs);
+    this.time += STEP;
+    const events = w.drainEvents();
+    this.dispatch(events);
+
+    if (w.raceOver) {
+      if (this.resultsTimer <= 0) { this.resultsTimer = 10; this.hud.showResults(w, this.resultsTimer); }
+    }
+  }
+
+  private dispatch(events: GameEvent[]) {
+    if (!events.length) return;
+    const me = this.playerId;
+    this.renderer.handleEvents(events);
+    this.hud.handleEvents(this.world, events, me);
+    for (const e of events) {
+      const mine = 'bike' in e ? e.bike === me : false;
+      switch (e.type) {
+        case 'ripFire': if (mine) this.audio.play('rip_fire'); break;
+        case 'ripAttach': if (mine) this.audio.play('rip_attach'); break;
+        case 'ripRelease': if (mine && e.boost > 0.03) this.audio.play('whip'); break;
+        case 'pickup': if (mine) this.audio.play('pickup'); break;
+        case 'lap': if (mine) this.audio.play('lap'); break;
+        case 'jump': case 'launch': if (mine) this.audio.play('jump', 0.7); break;
+        case 'damage': if (e.victim === me || e.attacker === me) this.audio.play('hit', Math.min(1, e.amount / 30)); break;
+        case 'wrecked': if (e.victim === me || e.killer === me) this.audio.play('wreck'); break;
+      }
+    }
+    // persistent credits
+    const b = me !== null ? this.world.bike(me) : undefined;
+    if (b && b.creditsEarned !== this.creditsSeen) {
+      this.profile.credits += b.creditsEarned - this.creditsSeen;
+      this.creditsSeen = b.creditsEarned;
+      saveProfile(this.profile);
+    }
+  }
+
+  private frame(dt: number) {
+    if (this.resultsTimer > 0) {
+      this.resultsTimer -= dt;
+      this.hud.showResults(this.world, this.resultsTimer);
+      if (this.resultsTimer <= 0) this.nextRace();
+    } else {
+      this.acc += dt;
+      while (this.acc >= STEP) { this.tick(); this.acc -= STEP; }
+    }
+    this.draw(dt);
+  }
+
+  private nextRace() {
+    const wasPlaying = this.playerId !== null;
+    this.newWorld(false);
+    this.renderer.setWorld(this.world);
+    this.renderer.focusId = this.world.bikes[0]?.id ?? null;
+    this.hud.hideResults();
+    if (wasPlaying) this.join(this.profile.name);
+  }
+
+  private draw(dt: number, present = true) {
+    const alpha = this.acc / STEP;
+    // spectating: follow the leader until the player drops in
+    if (this.playerId === null) {
+      const lead = this.world.bikes.find((b) => b.state === 'racing');
+      if (lead && this.renderer.focusId !== lead.id && !this.world.bike(this.renderer.focusId ?? -1)) this.renderer.focusId = lead.id;
+    }
+    this.renderer.render(this.prev, alpha, dt, this.time, present);
+    const me = this.playerId !== null ? this.world.bike(this.playerId) : undefined;
+    this.hud.update(this.world, me, this.profile.credits);
+    if (me) this.audio.engine(Math.hypot(me.vs, me.vd), me.stats.topSpeed, me.boostTimer > 0, me.state === 'racing');
+  }
+}

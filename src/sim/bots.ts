@@ -1,0 +1,147 @@
+// Simple AI racers. They produce the same InputState a human does, so they
+// exercise exactly the same code paths (and can be swapped for network players).
+
+import { CONFIG } from './config';
+import { Bike, InputState, emptyInput } from './types';
+import { World } from './world';
+import { Rng, clamp, projT, side2, wrapAngle, wrapDelta } from '../shared/math';
+
+export interface BotPersonality {
+  aggression: number;   // 0..1 chance-ish of clotheslining rivals
+  swinginess: number;   // 0..1 chance of swinging around pillars
+  precision: number;    // 0..1 steering accuracy
+  laneBias: number;     // preferred lateral offset
+}
+
+export class BotBrain {
+  readonly p: BotPersonality;
+  private rng: Rng;
+  private targetLane: number;
+  private laneTimer = 0;
+  private plan: 'none' | 'swing' | 'clothesline' = 'none';
+  private planSide: -1 | 1 = 1;
+  private planTime = 0;
+  private consideredPillar = -1;
+  private jumpCooldown = 0;
+
+  constructor(seed: number, p?: Partial<BotPersonality>) {
+    this.rng = new Rng(seed);
+    this.p = {
+      aggression: p?.aggression ?? this.rng.range(0.1, 0.8),
+      swinginess: p?.swinginess ?? this.rng.range(0.3, 0.9),
+      precision: p?.precision ?? this.rng.range(0.6, 1),
+      laneBias: p?.laneBias ?? this.rng.range(-6, 6),
+    };
+    this.targetLane = this.p.laneBias;
+  }
+
+  think(w: World, b: Bike, dt: number): InputState {
+    const inp = emptyInput();
+    if (b.state !== 'racing') return inp;
+    const tr = w.track, L = tr.length, hw = tr.halfWidth;
+    const speed = Math.hypot(b.vs, b.vd);
+    this.jumpCooldown -= dt;
+
+    // upgrade picks
+    if (b.offer && w.time > b.offer.expires - CONFIG.upgrades.offerTimeout + 1.5) {
+      inp.pick = 1 + Math.floor(this.rng.next() * b.offer.choices.length);
+    }
+
+    // --- lane choice: wander a little, dodge pillars ahead ---
+    this.laneTimer -= dt;
+    if (this.laneTimer <= 0) {
+      this.laneTimer = this.rng.range(2, 5);
+      this.targetLane = clamp(this.p.laneBias + this.rng.range(-5, 5), -hw + 3, hw - 3);
+    }
+    let lane = this.targetLane;
+    for (const p of tr.pillars) {
+      const ahead = wrapDelta(b.s, p.s, L);
+      if (ahead < 0 || ahead > 25 + speed * 0.9) continue;
+      if (Math.abs(p.d - lane) < p.radius + 3.5) {
+        lane = p.d + (p.d > 0 ? -(p.radius + 5) : p.radius + 5);
+        lane = clamp(lane, -hw + 2.5, hw - 2.5);
+      }
+    }
+    // don't hug the outside of curves
+    const k = tr.curvatureAt(b.s + speed * 0.5);
+    lane = clamp(lane + Math.sign(k) * Math.min(4, Math.abs(k) * 300), -hw + 2.5, hw - 2.5);
+
+    const look = 20 + speed * 0.45;
+    const want = Math.atan2(lane - b.d, look);
+    const err = wrapAngle(want - b.heading);
+    const noise = (1 - this.p.precision) * (this.rng.next() - 0.5) * 0.6;
+    inp.steer = clamp(err * 3 + noise, -1, 1);
+    inp.throttle = 1;
+    if (Math.abs(err) > 0.6) inp.powerTurn = true;
+
+    // --- ripline plans ---
+    const r = b.rip;
+    if (this.plan === 'none' && r.phase === 'ready') {
+      // swing around an upcoming pillar
+      tr.pillars.forEach((p, i) => {
+        if (this.plan !== 'none' || i === this.consideredPillar) return;
+        const ahead = wrapDelta(b.s, p.s, L);
+        const lat = p.d - b.d;
+        if (ahead > 10 && ahead < 30 && Math.abs(lat) > 3 && Math.abs(lat) < 12) {
+          this.consideredPillar = i;
+          if (this.rng.next() < this.p.swinginess) {
+            this.plan = 'swing'; this.planSide = lat > 0 ? 1 : -1; this.planTime = 0;
+          }
+        }
+      });
+      // clothesline a rival right behind us
+      if (this.plan === 'none' && this.rng.next() < this.p.aggression * dt * 0.8) {
+        const rival = w.bikes.find((o) => {
+          if (o === b || o.state !== 'racing') return false;
+          const behind = wrapDelta(o.s, b.s, L);
+          return behind > 12 && behind < 45;
+        });
+        if (rival) {
+          this.plan = 'clothesline'; this.planTime = 0;
+          this.planSide = b.d > 0 ? -1 : 1; // line across the open side of the track
+        }
+      }
+    }
+    if (this.plan !== 'none') {
+      this.planTime += dt;
+      const hold = this.planSide < 0 ? 'ripLeft' : 'ripRight';
+      let keep = true;
+      if (this.plan === 'swing') {
+        if (r.phase === 'attached') {
+          const aligned = Math.abs(wrapAngle(Math.atan2(b.vd, b.vs))) < 0.22;
+          if ((r.swept > 1.3 && aligned) || this.planTime > 2.6) keep = false;
+        } else if (r.phase !== 'flying' && this.planTime > 0.1) keep = false;
+      } else {
+        if (this.planTime > 1.4 || (r.phase !== 'flying' && r.phase !== 'attached' && this.planTime > 0.1)) keep = false;
+        // let go before the line yanks us into the wall
+        if (r.phase === 'attached' && r.anchor?.kind === 'wall' && Math.abs(b.d) > hw - 5) keep = false;
+      }
+      if (keep) inp[hold] = true;
+      else this.plan = 'none';
+    }
+
+    // --- jump over enemy lines across our path ---
+    if (b.grounded && this.jumpCooldown <= 0) {
+      for (const o of w.bikes) {
+        if (o === b || o.rip.phase !== 'attached' || !o.rip.anchor) continue;
+        const ap = w.anchorPos(o.rip.anchor);
+        if (!ap) continue;
+        const P = (s: number) => wrapDelta(b.s, s, L);
+        const ax = P(o.s), bx = P(ap.s);
+        const fx = b.vs * 0.35, fy = b.d + b.vd * 0.35;
+        const s1 = side2(ax, o.d, bx, ap.d, 0, b.d), s2 = side2(ax, o.d, bx, ap.d, fx, fy);
+        const t = projT(ax, o.d, bx, ap.d, fx, fy);
+        if (Math.sign(s1) !== Math.sign(s2) && t > -0.1 && t < 1.1 && this.rng.next() < 0.85) {
+          inp.jump = true; this.jumpCooldown = 1; break;
+        }
+      }
+    }
+    return inp;
+  }
+}
+
+export const BOT_NAMES = [
+  'VOLTA', 'NEON JACKAL', 'RUST HALO', 'KAI-9', 'MIRAGE', 'SPOKE', 'HEX', 'CINDER',
+  'STATIC', 'ORBIT', 'NOVA RASH', 'GHOSTWIRE', 'TORQUE', 'BLITZ', 'VANTA',
+];
+export const BOT_COLORS = [0xff2bd6, 0x2bf0ff, 0xffb02b, 0x7dff2b, 0xb42bff, 0xff4b2b, 0x2b6bff, 0xfff02b];

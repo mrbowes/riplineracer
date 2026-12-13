@@ -1,0 +1,79 @@
+// Keyboard + mouse + gamepad -> InputState.
+//
+// Keyboard:  W/S or Up/Down = throttle/brake, A/D or Left/Right = steer,
+//            Space = jump, Q/E = ripline left/right (hold), Right mouse or Shift = power turn,
+//            1/2/3 = pick upgrade, Tab = cycle leaderboard, M = mute
+// Gamepad:   left stick steer, RT throttle, LT brake, A jump, LB/RB ripline,
+//            B or X = power turn, D-pad left/up/right = pick upgrade 1/2/3
+
+import { InputState, emptyInput } from '../sim/types';
+
+export class Input {
+  private keys = new Set<string>();
+  private rightMouse = false;
+  private smoothSteer = 0;
+  private pickQueued = 0;
+  onTab: (() => void) | null = null;
+  onMute: (() => void) | null = null;
+  onAny: (() => void) | null = null;
+
+  constructor(target: HTMLElement) {
+    window.addEventListener('keydown', (e) => {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+      if (!e.repeat) {
+        if (e.code === 'Tab') this.onTab?.();
+        if (e.code === 'KeyM') this.onMute?.();
+        if (e.code === 'Digit1') this.pickQueued = 1;
+        if (e.code === 'Digit2') this.pickQueued = 2;
+        if (e.code === 'Digit3') this.pickQueued = 3;
+      }
+      this.keys.add(e.code);
+      this.onAny?.();
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => { this.keys.clear(); this.rightMouse = false; });
+    target.addEventListener('contextmenu', (e) => e.preventDefault());
+    target.addEventListener('mousedown', (e) => { if (e.button === 2) this.rightMouse = true; this.onAny?.(); });
+    window.addEventListener('mouseup', (e) => { if (e.button === 2) this.rightMouse = false; });
+  }
+
+  private k(...codes: string[]) { return codes.some((c) => this.keys.has(c)); }
+
+  read(dt: number): InputState {
+    const inp = emptyInput();
+    let steer = (this.k('KeyD', 'ArrowRight') ? 1 : 0) - (this.k('KeyA', 'ArrowLeft') ? 1 : 0);
+    // keyboard steering ramps in over ~0.1s so taps are gentle
+    this.smoothSteer += (steer - this.smoothSteer) * Math.min(1, dt * 14);
+    if (steer === 0 && Math.abs(this.smoothSteer) < 0.05) this.smoothSteer = 0;
+    inp.steer = this.smoothSteer;
+    inp.throttle = this.k('KeyW', 'ArrowUp') ? 1 : 0;
+    inp.brake = this.k('KeyS', 'ArrowDown') ? 1 : 0;
+    inp.jump = this.k('Space');
+    inp.powerTurn = this.rightMouse || this.k('ShiftLeft', 'ShiftRight');
+    inp.ripLeft = this.k('KeyQ');
+    inp.ripRight = this.k('KeyE');
+    inp.pick = this.pickQueued;
+    this.pickQueued = 0;
+
+    // gamepad (merged with keyboard)
+    const pads = navigator.getGamepads?.() ?? [];
+    for (const gp of pads) {
+      if (!gp) continue;
+      const ax = gp.axes[0] ?? 0;
+      if (Math.abs(ax) > 0.15) inp.steer = ax;
+      const b = (i: number) => gp.buttons[i]?.pressed ?? false;
+      const v = (i: number) => gp.buttons[i]?.value ?? 0;
+      inp.throttle = Math.max(inp.throttle, v(7));
+      inp.brake = Math.max(inp.brake, v(6));
+      inp.jump ||= b(0);
+      inp.ripLeft ||= b(4);
+      inp.ripRight ||= b(5);
+      inp.powerTurn ||= b(1) || b(2);
+      if (b(14)) inp.pick = 1; else if (b(12)) inp.pick = 2; else if (b(15)) inp.pick = 3;
+      if (b(0) || v(7) > 0.2) this.onAny?.();
+      break;
+    }
+    return inp;
+  }
+}

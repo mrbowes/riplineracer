@@ -1,0 +1,103 @@
+// All gameplay tunables in one place. Units: meters, seconds, m/s.
+// Tweak freely while playtesting; nothing else should hard-code these numbers.
+
+export const CONFIG = {
+  tickRate: 60,
+
+  race: {
+    durationMinutes: 120,
+    /** Race windows line up with even UTC hours, so everyone shares one clock. */
+    alignToWallClock: true,
+    botCount: 7,
+  },
+
+  physics: {
+    gravity: 30,             // arcade-heavy gravity for snappy jumps
+    bikeRadius: 1.0,
+    jumpSpeed: 12,           // vertical speed from Space (peak ~2.4m)
+    airSteer: 0.35,
+    curvePush: 0.12,         // fraction of real centripetal force that pushes you outward on curves
+    loopMinSpeed: 32,        // below this at the top of a loop you fall off
+    fallTime: 1.2,           // seconds of falling before you count as wrecked
+  },
+
+  bike: {
+    topSpeed: 80,
+    accel: 26,
+    brake: 45,
+    coastDrag: 6,
+    overspeedBleed: 0.5,     // how fast speeds above top speed decay (per second, fraction of excess)
+    steerLow: 2.4,           // rad/s at low speed
+    steerHigh: 1.35,         // rad/s at top speed
+    grip: 7,
+    powerTurnGrip: 2.2,
+    powerTurnSteerMult: 1.9,
+    powerTurnDrag: 10,
+    maxHealth: 100,
+  },
+
+  ripline: {
+    range: 65,
+    cooldown: 2.0,           // seconds after release before you can fire again
+    missCooldown: 0.6,
+    projectileSpeed: 450,
+    maxAttachTime: 4.0,      // line snaps after this long
+    reelSpeed: 25,           // m/s the line reels in toward swing radius (pillars & bikes)
+    pillarSwingRadius: 9,
+    bikeTetherRadiusFactor: 0.8,
+    maxSwingSpeedMult: 1.7,  // swing can push you to 1.7x top speed
+    releaseBoost: 0.18,      // up to +18% speed for a perfectly timed release after a half circle
+    coneMin: 0.14,           // auto-target cone, radians off your heading (per side)
+    coneMax: 2.45,
+    preferredAngle: 0.75,
+    wallRayAngle: 0.9,       // wall anchors are found along a ray ~50 degrees off heading
+    barrierHeight: 1.6,      // jump higher than this to clear a line
+    barrierBaseDamage: 35,
+    barrierSpeedDamage: 0.25,
+    barrierSpeedKeep: 0.45,
+    /** Ripline-to-player. Built in, off by default; enable with ?bikeAnchors=1 */
+    allowBikeAnchors: false,
+  },
+
+  combat: {
+    wallDamageK: 0.8,
+    wallDamageThreshold: 5,  // lateral impact speed below this is a free scrape
+    pillarDamageK: 0.75,
+    bikeCollisionK: 0.6,
+    bikeCollisionThreshold: 3,
+    respawnDelay: 2.0,
+    invulnTime: 2.0,
+    attackerCreditWindow: 5, // seconds a hit counts toward a kill/knock-off credit
+  },
+
+  scoring: {
+    lapPoints: 100,
+    cleanStep: 0.1,          // +10% lap points per consecutive clean lap
+    cleanMax: 2.0,
+    damagePointsPerHp: 1,
+    killPoints: 50,
+    knockOffPoints: 75,
+    bountyPerLap: 25,        // bounty grows with laps survived
+    bountyMax: 500,
+    creditsRate: 0.1,        // persistent credits earned per banked point
+    /** What you lose on death besides unbanked points: 'none' | 'half' | 'all' perks */
+    deathPerkLoss: 'half' as 'none' | 'half' | 'all',
+  },
+
+  loot: {
+    count: 10,
+    respawnSeconds: 8,
+    pickupRadius: 2.6,
+    speedBoostDuration: 3,
+    speedBoostMult: 1.25,
+    speedBoostKick: 12,
+    healthAmount: 35,
+  },
+
+  upgrades: {
+    offerTimeout: 10,
+    choices: 3,
+  },
+};
+
+export type GameConfig = typeof CONFIG;

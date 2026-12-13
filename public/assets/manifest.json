@@ -1,0 +1,33 @@
+{
+  "_readme": "Every piece of art/audio the game uses is listed here by ID. To swap in your own art, drop the file at 'path' (or change 'path'). If the file is missing, the game uses the built-in placeholder named in 'placeholder'. See docs/ASSETS.md for sizes and formats.",
+  "assets": {
+    "bike.starter":            { "type": "model",   "path": "models/bikes/starter.glb",        "placeholder": "bike:starter", "scale": 1 },
+    "bike.cruiser":            { "type": "model",   "path": "models/bikes/cruiser.glb",        "placeholder": "bike:cruiser", "scale": 1 },
+    "rider.base":              { "type": "model",   "path": "models/riders/rider_base.glb",    "placeholder": "rider:base", "scale": 1 },
+
+    "texture.road":            { "type": "texture", "path": "textures/environments/cyberpunk/road.png",   "placeholder": "tex:road" },
+    "texture.wall":            { "type": "texture", "path": "textures/environments/cyberpunk/wall.png",   "placeholder": "tex:wall" },
+    "texture.pillar":          { "type": "texture", "path": "textures/environments/cyberpunk/pillar.png", "placeholder": "tex:pillar" },
+    "texture.skyline":         { "type": "texture", "path": "textures/environments/cyberpunk/skyline_windows.png", "placeholder": "tex:windows" },
+
+    "sprite.trackside.sign1":  { "type": "sprite",  "path": "sprites/trackside/sign_neon_01.png", "placeholder": "sprite:sign:RIP" },
+    "sprite.trackside.sign2":  { "type": "sprite",  "path": "sprites/trackside/sign_neon_02.png", "placeholder": "sprite:sign:ZAP" },
+    "sprite.trackside.sign3":  { "type": "sprite",  "path": "sprites/trackside/sign_neon_03.png", "placeholder": "sprite:sign:2099" },
+    "sprite.trackside.pylon":  { "type": "sprite",  "path": "sprites/trackside/pylon.png",        "placeholder": "sprite:pylon" },
+    "sprite.trackside.palm":   { "type": "sprite",  "path": "sprites/trackside/holo_palm.png",    "placeholder": "sprite:palm" },
+    "sprite.bg.ship":          { "type": "sprite",  "path": "sprites/background/ship.png",        "placeholder": "sprite:ship" },
+    "sprite.bg.blimp":         { "type": "sprite",  "path": "sprites/background/ad_blimp.png",    "placeholder": "sprite:blimp" },
+    "sprite.loot.speed":       { "type": "sprite",  "path": "sprites/loot/speed.png",             "placeholder": "sprite:loot:speed" },
+    "sprite.loot.health":      { "type": "sprite",  "path": "sprites/loot/health.png",            "placeholder": "sprite:loot:health" },
+
+    "audio.sfx.rip_fire":      { "type": "audio",   "path": "audio/rip_fire.ogg",   "placeholder": "synth:zap" },
+    "audio.sfx.rip_attach":    { "type": "audio",   "path": "audio/rip_attach.ogg", "placeholder": "synth:clank" },
+    "audio.sfx.hit":           { "type": "audio",   "path": "audio/hit.ogg",        "placeholder": "synth:hit" },
+    "audio.sfx.pickup":        { "type": "audio",   "path": "audio/pickup.ogg",     "placeholder": "synth:chime" },
+    "audio.sfx.lap":           { "type": "audio",   "path": "audio/lap.ogg",        "placeholder": "synth:lap" },
+    "audio.sfx.wreck":         { "type": "audio",   "path": "audio/wreck.ogg",      "placeholder": "synth:boom" },
+    "audio.sfx.jump":          { "type": "audio",   "path": "audio/jump.ogg",       "placeholder": "synth:jump" },
+    "audio.sfx.whip":          { "type": "audio",   "path": "audio/whip.ogg",       "placeholder": "synth:whip" },
+    "audio.music.race":        { "type": "audio",   "path": "audio/music_race.ogg", "placeholder": "none" }
+  }
+}

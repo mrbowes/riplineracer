@@ -1,0 +1,100 @@
+// Chase camera + "sense of speed" effects: speed-scaled FOV, lag, shake and
+// streaking speed lines.
+
+import * as THREE from 'three';
+
+export interface CamTarget {
+  pos: THREE.Vector3;
+  velDir: THREE.Vector3;
+  up: THREE.Vector3;
+  speed: number;
+  topSpeed: number;
+  boosting: boolean;
+  alive: boolean;
+}
+
+export class CameraRig {
+  readonly camera: THREE.PerspectiveCamera;
+  private pos = new THREE.Vector3(0, 10, 20);
+  private look = new THREE.Vector3();
+  private up = new THREE.Vector3(0, 1, 0);
+  private dir = new THREE.Vector3(0, 0, -1);
+  private shakeAmt = 0;
+  private fovKick = 0;
+  private lines: THREE.LineSegments;
+  private linePos: Float32Array;
+  private seeds: Float32Array;
+  private N = 140;
+  private snapped = false;
+
+  constructor(aspect: number) {
+    this.camera = new THREE.PerspectiveCamera(70, aspect, 0.3, 6000);
+    this.linePos = new Float32Array(this.N * 6);
+    this.seeds = new Float32Array(this.N * 3);
+    for (let i = 0; i < this.N; i++) this.respawnLine(i, -Math.random() * 90);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.linePos, 3));
+    this.lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({
+      color: 0xc8f6ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+    }));
+    this.lines.frustumCulled = false;
+    this.camera.add(this.lines);
+  }
+
+  private respawnLine(i: number, z: number) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 3 + Math.random() * 10;
+    this.seeds[i * 3] = Math.cos(a) * r;
+    this.seeds[i * 3 + 1] = Math.sin(a) * r * 0.6;
+    this.seeds[i * 3 + 2] = z;
+  }
+
+  shake(amount: number) { this.shakeAmt = Math.min(1.5, this.shakeAmt + amount); }
+  kick(amount: number) { this.fovKick = Math.min(14, this.fovKick + amount); }
+  snap() { this.snapped = false; }
+
+  update(dt: number, t: CamTarget) {
+    const sp = t.speed;
+    const ratio = sp / Math.max(1, t.topSpeed);
+    if (t.alive) {
+      // direction follows velocity, smoothed so swings feel dramatic, not jittery
+      if (sp > 2) this.dir.lerp(t.velDir, 1 - Math.exp(-6 * dt)).normalize();
+      this.up.lerp(t.up, 1 - Math.exp(-5 * dt)).normalize();
+      const dist = 5.6 + ratio * 1.8;
+      const height = 1.9 + ratio * 0.3;
+      const desired = t.pos.clone().addScaledVector(this.dir, -dist).addScaledVector(this.up, height);
+      if (!this.snapped) { this.pos.copy(desired); this.snapped = true; }
+      this.pos.lerp(desired, 1 - Math.exp(-18 * dt));
+      this.look.copy(t.pos).addScaledVector(this.dir, 14).addScaledVector(this.up, 1.0);
+    } else {
+      this.look.lerp(t.pos, 1 - Math.exp(-4 * dt));
+    }
+
+    this.camera.position.copy(this.pos);
+    if (this.shakeAmt > 0) {
+      this.camera.position.x += (Math.random() - 0.5) * this.shakeAmt;
+      this.camera.position.y += (Math.random() - 0.5) * this.shakeAmt;
+      this.shakeAmt = Math.max(0, this.shakeAmt - dt * 3);
+    }
+    this.camera.up.copy(this.up);
+    this.camera.lookAt(this.look);
+
+    this.fovKick = Math.max(0, this.fovKick - dt * 20);
+    const fov = 58 + Math.min(1.7, ratio) * 24 + (t.boosting ? 8 : 0) + this.fovKick;
+    this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-5 * dt));
+    this.camera.updateProjectionMatrix();
+
+    // speed lines in camera space
+    const mat = this.lines.material as THREE.LineBasicMaterial;
+    mat.opacity = Math.max(0, Math.min(0.8, (ratio - 0.55) * 1.6)) + (t.boosting ? 0.3 : 0);
+    const move = sp * 1.6 * dt;
+    const len = 0.5 + sp * 0.06;
+    for (let i = 0; i < this.N; i++) {
+      this.seeds[i * 3 + 2] += move;
+      if (this.seeds[i * 3 + 2] > -1) this.respawnLine(i, -90 + Math.random() * 10);
+      const x = this.seeds[i * 3], y = this.seeds[i * 3 + 1], z = this.seeds[i * 3 + 2];
+      this.linePos.set([x, y, z, x, y, z - len], i * 6);
+    }
+    this.lines.geometry.attributes.position.needsUpdate = true;
+  }
+}
