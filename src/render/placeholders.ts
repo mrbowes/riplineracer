@@ -75,6 +75,37 @@ export function makeTexture(name: string): THREE.Texture {
       g.fillRect(0, 0, 1, 64); g.fillRect(127, 0, 2, 64); g.fillRect(63, 0, 1, 64); // side + ceiling rails
       return PX(new THREE.CanvasTexture(c));
     }
+    // ---- glow maps: black except the parts that light up at night ----
+    case 'tex:road:glow': {
+      const [c, g] = canvas(64, 64);
+      g.fillStyle = '#000'; g.fillRect(0, 0, 64, 64);
+      g.fillStyle = P.id === 'coastal' ? '#9fe8ff' : P.road.edge; g.fillRect(0, 0, 2, 64); g.fillRect(62, 0, 2, 64);
+      g.fillStyle = P.id === 'coastal' ? '#ffb0a0' : P.road.lane; g.fillRect(21, 0, 1, 28); g.fillRect(42, 0, 1, 28);
+      return PX(new THREE.CanvasTexture(c));
+    }
+    case 'tex:wall:glow': {
+      const [c, g] = canvas(32, 16);
+      g.fillStyle = '#000'; g.fillRect(0, 0, 32, 16);
+      g.fillStyle = P.wall.top; g.fillRect(0, 0, 32, 2); g.fillRect(0, 14, 32, 1);
+      return PX(new THREE.CanvasTexture(c));
+    }
+    case 'tex:pillar:glow': {
+      const [c, g] = canvas(16, 64);
+      g.fillStyle = '#000'; g.fillRect(0, 0, 16, 64);
+      for (let y = 0; y < 64; y += 16) { g.fillStyle = P.pillar.band; g.fillRect(0, y + 2, 16, 2); }
+      for (let y = 10; y < 64; y += 16) { g.fillStyle = '#fff6d0'; g.fillRect(6, y, 4, 2); }
+      return PX(new THREE.CanvasTexture(c));
+    }
+    case 'tex:windows:glow': {
+      // lit windows on the same 4px grid as the facade texture
+      const [c, g] = canvas(32, 64);
+      g.fillStyle = '#000'; g.fillRect(0, 0, 32, 64);
+      const cols = P.id === 'coastal' ? ['#ffd88a', '#ffe9b0', '#ffc07a', '#bfe8ff'] : ['#ffcf6b', '#6bf3ff', '#ff6bd9', '#a98bff'];
+      for (let y = 2; y < 64; y += 4) for (let x = 2; x < 32; x += 4) {
+        if (Math.random() < 0.4) { g.fillStyle = cols[(Math.random() * cols.length) | 0]; g.fillRect(x, y, 2, 2); }
+      }
+      return PX(new THREE.CanvasTexture(c));
+    }
     case 'tex:windows': {
       const [c, g] = canvas(32, 64);
       if (P.id === 'coastal') {

@@ -4,6 +4,7 @@ import { World } from '../sim/world';
 import { Bike, GameEvent, RayHit } from '../sim/types';
 import { UPGRADES, UpgradeId } from '../sim/upgrades';
 import { CONFIG } from '../sim/config';
+import { fmtHour } from '../render/timeOfDay';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -192,6 +193,15 @@ export class Hud {
     }
     if (me.rip.phase === 'cooldown') text = `${me.rip.cooldown.toFixed(1)}s`;
     if (label.textContent !== text) label.textContent = text;
+  }
+
+  private lastClock = '';
+  /** In-game time of day, next to the race timer. */
+  clock(hour: number) {
+    const h = ((hour % 24) + 24) % 24;
+    const icon = h >= 6.3 && h < 18.8 ? '☀' : h >= 5.3 && h < 6.3 ? '🌅' : h >= 18.8 && h < 20.3 ? '🌇' : '☾';
+    const text = `${icon} ${fmtHour(h)}`;
+    if (text !== this.lastClock) { this.lastClock = text; $('h-tod').textContent = text; }
   }
 
   showResults(w: World, nextIn: number) {

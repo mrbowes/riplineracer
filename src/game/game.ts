@@ -22,6 +22,7 @@ import * as THREE from 'three';
 import { RayHit } from '../sim/types';
 import { CONFIG as CFG } from '../sim/config';
 import { isTouchDevice } from './touch';
+import { pickStartHour } from '../render/timeOfDay';
 
 export type GameMode = 'drive' | 'fly';
 
@@ -35,6 +36,9 @@ export interface GameParams {
   environment?: string;
   simulatedField: boolean;
   autopilot: boolean;
+  shadows: boolean;
+  /** fixed starting hour for testing (?time=8) */
+  startHour?: number;
 }
 
 export function readParams(): GameParams {
@@ -51,6 +55,8 @@ export function readParams(): GameParams {
     environment: q.get('env') ?? undefined,
     simulatedField: q.get('field') !== '0',
     autopilot: q.get('autopilot') === '1',
+    shadows: q.has('shadows') ? q.get('shadows') !== '0' : !isTouchDevice(),
+    startHour: q.has('time') ? Number(q.get('time')) : undefined,
   };
 }
 
@@ -75,6 +81,10 @@ export class Game {
   private seed = 1;
   playerId: number | null = null;
   paused = false;
+  /** current in-game hour (0-24) */
+  hour = 9;
+  /** testing: multiplies how fast the clock runs (0 = frozen) */
+  timeMult = 1;
   /** Current mouse aim (track-relative angles) + what a shot would hit right now */
   aim: { yaw: number; pitch: number; preview: RayHit | null; active: boolean } = { yaw: 0, pitch: 0, preview: null, active: false };
 
@@ -83,7 +93,7 @@ export class Game {
     this.profile = loadProfile();
     this.newWorld(true);
     this.renderer = new GameRenderer(container, assets, this.world, {
-      pixelScale: params.pixelScale, bloom: params.bloom, environment: params.environment,
+      pixelScale: params.pixelScale, bloom: params.bloom, environment: params.environment, shadows: params.shadows,
     });
     this.renderer.focusId = this.world.bikes[0]?.id ?? null;
     this.input = new Input(container);
@@ -95,10 +105,15 @@ export class Game {
 
   get profileName() { return this.profile.name; }
 
-  private newWorld(joinInProgress: boolean) {
+  private newWorld(joinInProgress: boolean, randomTime = false) {
     const dur = this.params.raceMinutes * 60;
     // everyone shares one race clock: races start on fixed wall-clock boundaries
     const elapsed = joinInProgress && CONFIG.race.alignToWallClock ? (Date.now() / 1000) % dur : 0;
+    // start hour: weighted random, but the same for everyone in this race window
+    const raceIndex = Math.floor(Date.now() / 1000 / dur);
+    const tr = new Rng(randomTime ? (Math.random() * 1e9) | 0 : raceIndex * 7919 + 13);
+    const startHour = this.params.startHour ?? pickStartHour(tr.next(), tr.next());
+    this.hour = (startHour + (elapsed / 3600) * CONFIG.race.timeSpeed) % 24;
     const WorldClass = this.params.mode === 'fly' ? FlyWorld : World;
     this.world = new WorldClass(this.track, {
       seed: this.seed++, allowBikeAnchors: this.params.bikeAnchors, raceDuration: dur, raceElapsed: elapsed,
@@ -200,6 +215,7 @@ export class Game {
     }
     w.step(STEP, inputs);
     this.time += STEP;
+    this.hour = (this.hour + (STEP / 3600) * CONFIG.race.timeSpeed * this.timeMult + 24) % 24;
     if (this.playerId !== null) {
       const me = w.bike(this.playerId);
       this.input.syncRipline(!!me && (me.rip.phase === 'flying' || me.rip.phase === 'attached'));
@@ -250,6 +266,20 @@ export class Game {
     }
     this.draw(dt);
   }
+
+  /** Testing: throw away this race and start a fresh one with a new random time of day. */
+  restartRace() {
+    const wasPlaying = this.playerId !== null;
+    this.resultsTimer = 0;
+    this.newWorld(false, true);
+    this.renderer.setWorld(this.world);
+    this.renderer.focusId = this.world.bikes[0]?.id ?? null;
+    this.hud.hideResults();
+    if (wasPlaying) this.join(this.profile.name);
+  }
+
+  /** Testing: jump the clock to a given hour. */
+  setHour(h: number) { this.hour = ((h % 24) + 24) % 24; }
 
   private nextRace() {
     const wasPlaying = this.playerId !== null;
@@ -304,9 +334,11 @@ export class Game {
       const lead = this.world.bikes.find((b) => b.state === 'racing');
       if (lead && this.renderer.focusId !== lead.id && !this.world.bike(this.renderer.focusId ?? -1)) this.renderer.focusId = lead.id;
     }
+    this.renderer.hour = this.hour;
     this.renderer.render(this.prev, alpha, dt, this.time, present);
     const me = this.playerId !== null ? this.world.bike(this.playerId) : undefined;
     this.hud.update(this.world, me, this.profile.credits);
+    this.hud.clock(this.hour);
     if (me && !this.input.touchActive) this.updateAim(me.id);
     this.hud.crosshair(this.world, me, this.aim, this.input.mouse, !this.input.touchActive);
     this.renderer.setAimMarker(this.aim.active && this.aim.preview && me ? this.world.track.worldPoint(this.aim.preview.s, this.aim.preview.d, this.aim.preview.kind === 'bike' ? this.aim.preview.h + 0.8 : this.aim.preview.h) : null, this.aim.preview?.kind === 'bike');

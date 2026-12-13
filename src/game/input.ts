@@ -25,6 +25,8 @@ export class Input {
   onMute: (() => void) | null = null;
   onEscape: (() => void) | null = null;
   onCamera: (() => void) | null = null;
+  /** testing: [ / ] nudge the time of day */
+  onTimeNudge: ((hours: number) => void) | null = null;
   onAny: (() => void) | null = null;
   touch: TouchControls | null = null;
   onPadConfirm: (() => void) | null = null;
@@ -55,6 +57,8 @@ export class Input {
         if (e.code === 'KeyM') this.onMute?.();
         if (e.code === 'Escape') this.onEscape?.();
         if (e.code === 'KeyC') this.onCamera?.();
+        if (e.code === 'BracketLeft') this.onTimeNudge?.(-1);
+        if (e.code === 'BracketRight') this.onTimeNudge?.(1);
         if (e.code === 'Digit1') this.pickQueued = 1;
         if (e.code === 'Digit2') this.pickQueued = 2;
         if (e.code === 'Digit3') this.pickQueued = 3;

@@ -10,6 +10,10 @@
     "texture.road":            { "type": "texture", "path": "textures/environments/cyberpunk/road.png",   "placeholder": "tex:road" },
     "texture.wall":            { "type": "texture", "path": "textures/environments/cyberpunk/wall.png",   "placeholder": "tex:wall" },
     "texture.pillar":          { "type": "texture", "path": "textures/environments/cyberpunk/pillar.png", "placeholder": "tex:pillar" },
+    "texture.road.glow":       { "type": "texture", "path": "textures/environments/cyberpunk/road_glow.png",   "placeholder": "tex:road:glow" },
+    "texture.wall.glow":       { "type": "texture", "path": "textures/environments/cyberpunk/wall_glow.png",   "placeholder": "tex:wall:glow" },
+    "texture.pillar.glow":     { "type": "texture", "path": "textures/environments/cyberpunk/pillar_glow.png", "placeholder": "tex:pillar:glow" },
+    "texture.skyline.glow":    { "type": "texture", "path": "textures/environments/cyberpunk/skyline_windows_glow.png", "placeholder": "tex:windows:glow" },
     "texture.tunnel":          { "type": "texture", "path": "textures/environments/underwater/tunnel.png", "placeholder": "tex:tunnel" },
     "texture.skyline":         { "type": "texture", "path": "textures/environments/cyberpunk/skyline_windows.png", "placeholder": "tex:windows" },
 

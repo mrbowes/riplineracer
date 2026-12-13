@@ -6,12 +6,14 @@ import { CAMERA_ORDER } from './render/camera';
 import { Settings, loadSettings, saveSettings } from './game/settings';
 import { SettingsPanel } from './ui/settingsPanel';
 import { setPalette } from './render/palette';
+import { fmtHour } from './render/timeOfDay';
 
 async function boot() {
   const params = readParams();
   // palette must be chosen before any art is generated
   const settings = loadSettings();
   setPalette(new URLSearchParams(location.search).get('palette') ?? settings.palette);
+  if (settings.shadows !== 'auto' && !new URLSearchParams(location.search).has('shadows')) params.shadows = settings.shadows === 'on';
   const assets = await Assets.load();
   const container = document.getElementById('game')!;
   const game = new Game(container, assets, params);
@@ -29,7 +31,7 @@ async function boot() {
   const menu = document.getElementById('menu')!;
   const updateStatus = () => {
     const mins = Math.ceil(game.world.raceRemaining / 60);
-    status.textContent = `Race in progress — ${game.world.bikes.length} riders on track — ${mins} min left`;
+    status.textContent = `Race in progress — ${game.world.bikes.length} riders — ${mins} min left — local time ${fmtHour(game.hour)}`;
   };
   // ---- mode (bike / fly) ----
   const fly = params.mode === 'fly';
@@ -47,9 +49,9 @@ async function boot() {
   (document.getElementById('mode-fly') as HTMLAnchorElement).href = '?mode=fly' + (rest ? '&' + rest : '');
 
   // ---- settings (saved) ----
-  const bootPalette = settings.palette;
+  const bootPalette = settings.palette, bootShadows = settings.shadows;
   const applySettings = (st: Settings) => {
-    if (st.palette !== bootPalette) { saveSettings(st); location.reload(); return; }
+    if (st.palette !== bootPalette || st.shadows !== bootShadows) { saveSettings(st); location.reload(); return; }
     game.input.settings = st;
     if (game.renderer.rig.preset !== st.camera) { game.renderer.rig.preset = st.camera; game.renderer.rig.snap(); }
     game.renderer.rig.speedLines = st.speedLines;
@@ -73,7 +75,7 @@ async function boot() {
     game.join(nameInput.value.trim());
     touch?.show(true);
   };
-  const openMenu = () => { menu.classList.remove('hidden'); game.paused = true; };
+  const openMenu = () => { menu.classList.remove('hidden'); game.paused = true; syncTools(); };
   const resume = () => { menu.classList.add('hidden'); game.paused = false; };
   const leave = () => {
     resume();
@@ -133,6 +135,21 @@ async function boot() {
     if (menu.classList.contains('hidden')) openMenu(); else resume();
   };
   document.getElementById('menu-resume')!.addEventListener('click', resume);
+
+  // ---- race tools (testing): time of day, clock speed, new race ----
+  const rtSlider = document.getElementById('rt-slider') as HTMLInputElement;
+  const rtTime = document.getElementById('rt-time')!;
+  const syncTools = () => {
+    rtSlider.value = String(game.hour);
+    rtTime.textContent = fmtHour(game.hour);
+    document.querySelectorAll<HTMLButtonElement>('#rt-speed button').forEach((b) => b.classList.toggle('on', Number(b.dataset.mult) === game.timeMult));
+  };
+  const preview = () => { if (game.paused) { game.paused = false; game.advance(1 / 60, true); game.paused = true; } };
+  rtSlider.addEventListener('input', () => { game.setHour(Number(rtSlider.value)); rtTime.textContent = fmtHour(game.hour); preview(); });
+  document.querySelectorAll<HTMLButtonElement>('#rt-speed button').forEach((b) => b.addEventListener('click', () => { game.timeMult = Number(b.dataset.mult); syncTools(); }));
+  document.getElementById('rt-new')!.addEventListener('click', () => { game.restartRace(); resume(); });
+  game.input.onTimeNudge = (h) => { game.setHour(game.hour + h); syncTools(); };
+  document.getElementById('menu-resume')!.addEventListener('click', syncTools);
 
   // gamepad: A = drop in / resume, B = back out of settings / menu
   game.input.onPadConfirm = () => {

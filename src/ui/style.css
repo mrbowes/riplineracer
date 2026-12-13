@@ -267,3 +267,15 @@ body.aiming #game { cursor: none; }
 #crosshair.rider .ring { border-color: var(--pink); box-shadow: 0 0 8px var(--pink); }
 #crosshair.rider .label { color: var(--pink); }
 #crosshair.busy .ring { border-style: dashed; opacity: 0.6; }
+
+/* ---------------- time of day ---------------- */
+#hud-tc .tod { margin-left: 14px; color: var(--gold); }
+#race-tools { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin-top: 4px; border: 1px dashed rgba(255,255,255,0.35); text-align: left; min-width: 320px; }
+.rt-title { font-family: var(--head); font-size: 10px; color: var(--gold); }
+.rt-title small { color: #aaa; }
+.rt-row { display: flex; flex-direction: column; gap: 6px; font-family: var(--head); font-size: 9px; color: var(--cyan); }
+.rt-row #rt-time { color: #fff; font-size: 12px; }
+.rt-row input[type=range] { width: 100%; accent-color: var(--gold); }
+#race-tools .seg button { font-size: 9px; padding: 6px 8px; }
+#race-tools #rt-new { font-size: 11px; }
+body.touch #race-tools { grid-column: span 2; min-width: 0; }

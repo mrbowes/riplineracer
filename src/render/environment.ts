@@ -7,6 +7,8 @@ import { Assets } from './assets';
 import { GROUND_Y } from './trackMesh';
 import { makeLabel, makeSprite } from './placeholders';
 import { P } from './palette';
+import { registerGlow } from './lighting';
+import { LightState } from './timeOfDay';
 
 export interface Theme {
   skyTop: number; skyHorizon: number; skyBottom: number;
@@ -87,6 +89,15 @@ export class Environment {
   private traffic: { points: THREE.Points; lanes: { a: THREE.Vector3; b: THREE.Vector3 }[]; t: Float32Array } | null = null;
   private ads: THREE.Mesh[] = [];
   private sky!: THREE.Mesh;
+  private stars: THREE.Points | null = null;
+  private sunBody: THREE.Mesh | null = null;
+  private moonBody: THREE.Mesh | null = null;
+  private clouds: THREE.Sprite[] = [];
+  private scene: THREE.Scene;
+  private center = new THREE.Vector3();
+  private fogBase = { near: 0, far: 0 };
+  /** unlit sprites (signs, kelp, fish, ships) that should dim at night */
+  private dimSprites: THREE.SpriteMaterial[] = [];
   private bubbles: { points: THREE.Points; pos: Float32Array; speed: Float32Array } | null = null;
   private shafts: THREE.Mesh[] = [];
   private lastTime = 0;
@@ -98,7 +109,9 @@ export class Environment {
     if (P.id === 'coastal' && coastalMap[themeName]) themeName = coastalMap[themeName];
     const theme = THEMES[themeName] ?? THEMES.cyberpunk;
     this.theme = theme;
+    this.scene = scene;
     scene.fog = new THREE.Fog(theme.fog, theme.fogNear, theme.fogFar);
+    this.fogBase = { near: theme.fogNear, far: theme.fogFar };
     scene.background = new THREE.Color(theme.skyBottom);
 
     // bounds of the track footprint
@@ -110,6 +123,7 @@ export class Environment {
       trackPts.push(new THREE.Vector2(p.x, p.z));
     }
     const center = box.getCenter(new THREE.Vector3());
+    this.center.copy(center);
     const size = box.getSize(new THREE.Vector3());
     const extent = Math.max(size.x, size.z) / 2;
 
@@ -119,13 +133,14 @@ export class Environment {
     this.buildMovers(assets, center, extent);
     if (!track.tunnel) this.buildTrackside(track, assets);
     if (theme.underwater) this.buildUnderwater(assets, center, extent, trackPts);
-    if (theme.daylight && !theme.underwater) this.buildClouds(assets, center, extent);
-
-    const hemi = new THREE.HemisphereLight(theme.hemiSky, theme.hemiGround, theme.hemiIntensity ?? 1.1);
-    const sun = new THREE.DirectionalLight(theme.daylight ? 0xfff0dc : theme.sunBottom, theme.daylight ? 1.3 : 0.7);
-    sun.position.set(center.x - 800, 300, center.z - 1400);
-    this.group.add(hemi, sun);
+    if (!theme.underwater) this.buildClouds(assets, center, extent);
+    // (lights live in LightRig; this class only builds the world and tints it)
     scene.add(this.group);
+    const cloudMats = new Set(this.clouds.map((c) => c.material));
+    this.group.traverse((o) => {
+      const sp = o as THREE.Sprite;
+      if (sp.isSprite && !cloudMats.has(sp.material)) this.dimSprites.push(sp.material);
+    });
   }
 
   private buildSky(t: Theme, c: THREE.Vector3) {
@@ -145,16 +160,7 @@ export class Environment {
     this.group.add(this.sky);
 
     if (t.underwater) return;
-    if (t.daylight) {
-      // soft, plain sun low over the sea
-      const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(220, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(t.sunTop), fog: false, transparent: true, opacity: 0.9 }));
-      sunDisc.position.set(c.x - 1100, 260, c.z - 2600);
-      sunDisc.lookAt(c.x, 260, c.z);
-      sunDisc.renderOrder = -9;
-      this.group.add(sunDisc);
-      return;
-    }
-    // stars
+    // stars (fade in at night)
     const starGeo = new THREE.BufferGeometry();
     const sp: number[] = [];
     for (let i = 0; i < 900; i++) {
@@ -162,26 +168,29 @@ export class Environment {
       sp.push(Math.cos(u) * Math.cos(v * Math.PI / 2) * 3500, Math.sin(v * Math.PI / 2) * 3500, Math.sin(u) * Math.cos(v * Math.PI / 2) * 3500);
     }
     starGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-    const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false }));
-    stars.position.copy(c);
-    this.group.add(stars);
+    this.stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0 }));
+    this.stars.position.copy(c);
+    this.group.add(this.stars);
 
-    // striped retro sun
-    const sunMat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, fog: false,
-      uniforms: { a: { value: new THREE.Color(t.sunTop) }, b: { value: new THREE.Color(t.sunBottom) } },
-      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: `uniform vec3 a; uniform vec3 b; varying vec2 vUv;
-        void main(){ vec2 p = vUv*2.0-1.0; float r = length(p); if (r > 1.0) discard;
-          float y = vUv.y;
-          if (y < 0.5 && fract(y * 12.0) < (0.5 - y) * 1.1) discard;
-          gl_FragColor = vec4(mix(b, a, y) * 1.6, 1.0); }`,
-    });
-    const sun = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), sunMat);
-    sun.position.set(c.x - 1100, 160, c.z - 2600);
-    sun.lookAt(c.x, 160, c.z);
-    sun.renderOrder = -9;
-    this.group.add(sun);
+    // the sun: a soft disc (pastel) or the striped retro sun (neon)
+    const sunMat = t.daylight
+      ? new THREE.MeshBasicMaterial({ color: new THREE.Color(t.sunTop), fog: false, transparent: true, opacity: 0.95, depthWrite: false })
+      : new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, fog: false,
+        uniforms: { a: { value: new THREE.Color(t.sunTop) }, b: { value: new THREE.Color(t.sunBottom) } },
+        vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+        fragmentShader: `uniform vec3 a; uniform vec3 b; varying vec2 vUv;
+          void main(){ vec2 p = vUv*2.0-1.0; float r = length(p); if (r > 1.0) discard;
+            float y = vUv.y;
+            if (y < 0.5 && fract(y * 12.0) < (0.5 - y) * 1.1) discard;
+            gl_FragColor = vec4(mix(b, a, y) * 1.6, 1.0); }`,
+      });
+    this.sunBody = new THREE.Mesh(t.daylight ? new THREE.CircleGeometry(200, 32) : new THREE.PlaneGeometry(700, 700), sunMat);
+    this.sunBody.renderOrder = -9;
+    this.group.add(this.sunBody);
+    this.moonBody = new THREE.Mesh(new THREE.CircleGeometry(90, 24), new THREE.MeshBasicMaterial({ color: 0xe8eeff, fog: false, transparent: true, opacity: 0, depthWrite: false }));
+    this.moonBody.renderOrder = -9;
+    this.group.add(this.moonBody);
   }
 
   private buildGround(t: Theme, c: THREE.Vector3) {
@@ -201,7 +210,9 @@ export class Environment {
     tex.anisotropy = 4;
     tex.colorSpace = THREE.SRGBColorSpace;
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000),
-      new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: t.daylight ? 0.35 : t.underwater ? 0.25 : 0.7, roughness: t.daylight ? 0.6 : 1 }));
+      registerGlow(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, roughness: t.daylight ? 0.6 : 1 }),
+        t.daylight ? 0.1 : 0.25, t.daylight ? 0.04 : 0.7));
+    ground.receiveShadow = true;
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(c.x, GROUND_Y, c.z);
     this.group.add(ground);
@@ -226,7 +237,8 @@ export class Environment {
       const list = placed.filter((p) => p.cls === ci);
       if (!list.length) return;
       const tex = winTex.clone(); tex.repeat.set(2, ch / 24); tex.needsUpdate = true;
-      const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: t.daylight ? 0.35 : 1.1, roughness: 0.8, metalness: t.daylight ? 0 : 0.2 });
+      const glow = assets.texture('texture.skyline.glow').clone(); glow.repeat.set(2, ch / 24); glow.needsUpdate = true;
+      const mat = registerGlow(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: glow, emissive: 0xffffff, roughness: 0.8, metalness: t.daylight ? 0 : 0.2 }), 0.03, 1.5);
       const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, list.length);
       const m = new THREE.Matrix4(), col = new THREE.Color();
       list.forEach((b, i) => {
@@ -234,6 +246,7 @@ export class Environment {
         mesh.setMatrixAt(i, m);
         mesh.setColorAt(i, col.setHex(t.buildingTint[i % t.buildingTint.length]).multiplyScalar(t.daylight ? 1 : t.underwater ? 1.6 : 3));
       });
+      mesh.castShadow = true; mesh.receiveShadow = true;
       this.group.add(mesh);
     });
     // holo ads on some of the closer tall buildings
@@ -320,6 +333,7 @@ export class Environment {
     const tex = assets.isFile('sprite.bg.cloud') ? [assets.texture('sprite.bg.cloud')] : [0, 1, 2, 3].map(() => makeSprite('sprite:cloud'));
     for (let i = 0; i < 28; i++) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex[i % tex.length], fog: false, transparent: true, opacity: 0.95 }));
+      this.clouds.push(sp);
       const w = 300 + Math.random() * 500;
       sp.scale.set(w, w * 0.45, 1);
       this.group.add(sp);
@@ -392,6 +406,41 @@ export class Environment {
     points.frustumCulled = false;
     this.bubbles = { points, pos, speed };
     this.group.add(points);
+  }
+
+  /** Tint the whole world for a time of day (called every frame). */
+  applyLight(L: LightState, camPos: THREE.Vector3) {
+    const sky = this.sky.material as THREE.ShaderMaterial;
+    sky.uniforms.top.value.setHex(L.skyTop);
+    sky.uniforms.horizon.value.setHex(L.skyHorizon);
+    sky.uniforms.bottom.value.setHex(L.skyBottom);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.setHex(L.fog);
+    // a little hazier at dawn/dusk and at night
+    const haze = 1 - 0.35 * Math.max(L.night, 1 - Math.min(1, Math.abs(L.sunDir.y) / 0.25));
+    fog.near = this.fogBase.near * haze; fog.far = this.fogBase.far * haze;
+    (this.scene.background as THREE.Color).setHex(L.skyBottom);
+    if (this.stars) (this.stars.material as THREE.PointsMaterial).opacity = L.stars;
+    const c = camPos;
+    if (this.sunBody) {
+      const d = L.sunDir;
+      this.sunBody.position.set(c.x + d.x * 2600, c.y + d.y * 2600, c.z + d.z * 2600);
+      this.sunBody.lookAt(c);
+      this.sunBody.visible = d.y > -0.08;
+      const m = this.sunBody.material as THREE.MeshBasicMaterial | THREE.ShaderMaterial;
+      if ('color' in m && m instanceof THREE.MeshBasicMaterial) m.color.setHex(L.sunColor).lerp(new THREE.Color(0xffffff), 0.35);
+      else if (m instanceof THREE.ShaderMaterial) { m.uniforms.a.value.setHex(0xffe05a); m.uniforms.b.value.setHex(L.sunColor); }
+    }
+    if (this.moonBody) {
+      const d = L.sunDir;
+      this.moonBody.position.set(c.x - d.x * 2600, c.y + Math.max(0.2, -d.y) * 2600, c.z - d.z * 2600);
+      this.moonBody.lookAt(c);
+      (this.moonBody.material as THREE.MeshBasicMaterial).opacity = L.night * 0.9;
+    }
+    for (const cl of this.clouds) (cl.material as THREE.SpriteMaterial).color.setHex(L.cloud);
+    const dim = 1 - 0.62 * L.night;
+    for (const m of this.dimSprites) m.color.setScalar(dim);
+    for (const m of this.shafts) (m.material as THREE.MeshBasicMaterial).color.setScalar(1 - L.night * 0.9);
   }
 
   update(time: number, camPos: THREE.Vector3) {

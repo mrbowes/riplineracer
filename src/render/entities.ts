@@ -48,7 +48,12 @@ export class BikeView {
 
   private flying: boolean;
 
-  constructor(private scene: THREE.Scene, assets: Assets, bike: Bike, isLocal: boolean, flying = false) {
+  /** direction toward the sun (blob shadows lean away from it when real shadows are off) */
+  sunDir = { x: 0, y: 1, z: 0 };
+  private realShadows: boolean;
+
+  constructor(private scene: THREE.Scene, assets: Assets, bike: Bike, isLocal: boolean, flying = false, realShadows = false) {
+    this.realShadows = realShadows;
     this.color = bike.color;
     this.flying = flying;
     const bikeId = flying ? (isLocal ? 'ship.starter' : 'ship.cruiser') : (isLocal ? 'bike.starter' : 'bike.cruiser');
@@ -65,6 +70,7 @@ export class BikeView {
     this.flame.position.set(0, 0.45, 1.6);
     this.model.add(this.flame);
 
+    if (realShadows) this.model.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
     this.lean.add(this.model);
     this.root.add(this.lean);
 
@@ -152,10 +158,13 @@ export class BikeView {
     this.model.visible = b.invulnTimer > 0 ? Math.floor(time * 16) % 2 === 0 : true;
 
     // shadow on the surface
-    const ground = this.flying ? null : track.groundAt(pose.s);
+    const ground = this.flying || this.realShadows ? null : track.groundAt(pose.s);
     this.shadow.visible = ground !== null;
     if (ground !== null) {
       const sp = track.worldPoint(pose.s, pose.d, ground + 0.06);
+      // lean the blob away from a low sun
+      const lean = Math.min(1.8, Math.max(0, 0.9 / Math.max(0.25, this.sunDir.y) - 0.9));
+      sp.x -= this.sunDir.x * lean; sp.z -= this.sunDir.z * lean;
       this.shadow.position.set(sp.x, sp.y, sp.z);
       this.shadow.lookAt(sp.x + fr.up.x, sp.y + fr.up.y, sp.z + fr.up.z);
       const hAbove = Math.max(0, pose.h - ground);

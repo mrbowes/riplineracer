@@ -46,7 +46,10 @@ Done:
 
 - Flight mode: underwater tube track, 3D ripline, phone pitch tilt
 
+- Time of day, Phase 1: sun path, keyframed sky/fog/light, night glow, real shadows, race tools
+
 Next up:
+- Time of day, Phase 2: headlights, sun glare and water glints, richer underwater day/night
 - Cosmetics shop (bike colors, jackets, helmets) that spends credits
 - Multiplayer: authoritative server running `src/sim` (e.g. Colyseus), client prediction, rooms of up to 50
 - More tracks from your level designs; full underwater and alien environments

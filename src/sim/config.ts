@@ -9,6 +9,8 @@ export const CONFIG = {
     /** Race windows line up with even UTC hours, so everyone shares one clock. */
     alignToWallClock: true,
     botCount: 7,
+    /** in-game hours that pass per real hour (6 = a 2-hour race spans 12 hours of daylight/night) */
+    timeSpeed: 6,
   },
 
   physics: {

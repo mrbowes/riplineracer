@@ -14,8 +14,10 @@ import { BikeView, LootView, Particles, Pose } from './entities';
 import { CameraRig } from './camera';
 import { wrapDelta } from '../shared/math';
 import { P } from './palette';
+import { LightRig, clearGlowRegistry } from './lighting';
+import { LightState, lightAt } from './timeOfDay';
 
-export interface RenderOptions { pixelScale: number; environment?: string; bloom: boolean }
+export interface RenderOptions { pixelScale: number; environment?: string; bloom: boolean; shadows: boolean }
 
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
@@ -31,6 +33,10 @@ export class GameRenderer {
   private world!: World;
   focusId: number | null = null;
   private aimMarker: THREE.Sprite;
+  private lights: LightRig;
+  /** in-game hour of day (set by Game every frame) */
+  hour = 9;
+  light: LightState = lightAt(9, 'surface');
   localId: number | null = null;
 
   constructor(private container: HTMLElement, private assets: Assets, world: World, private opts: RenderOptions) {
@@ -40,6 +46,10 @@ export class GameRenderer {
     this.renderer.toneMappingExposure = P.exposure;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.domElement.id = 'game-canvas';
+    if (opts.shadows) {
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
     container.appendChild(this.renderer.domElement);
 
     this.rig = new CameraRig(1);
@@ -51,6 +61,8 @@ export class GameRenderer {
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
 
+    clearGlowRegistry();
+    this.lights = new LightRig(this.scene, opts.shadows);
     this.particles = new Particles(this.scene);
     // small ring showing exactly where an aimed ripline would latch
     const cv = document.createElement('canvas'); cv.width = cv.height = 32;
@@ -65,10 +77,7 @@ export class GameRenderer {
     this.trackGroup = buildTrackMesh(world.track, assets);
     this.scene.add(this.trackGroup);
     this.env = new Environment(this.scene, world.track, assets, opts.environment ?? world.track.def.environment);
-    if (this.env.theme.bloom) {
-      this.bloom.strength = this.env.theme.bloom.strength;
-      this.bloom.threshold = this.env.theme.bloom.threshold;
-    }
+    this.bloom.threshold = P.id === 'coastal' ? 0.88 : 0.75;
     this.setWorld(world);
 
     window.addEventListener('resize', () => this.resize());
@@ -148,7 +157,7 @@ export class GameRenderer {
     for (const b of world.bikes) {
       live.add(b.id);
       let view = this.bikes.get(b.id);
-      if (!view) { view = new BikeView(this.scene, this.assets, b, b.id === this.localId, world.mode === 'fly'); this.bikes.set(b.id, view); }
+      if (!view) { view = new BikeView(this.scene, this.assets, b, b.id === this.localId, world.mode === 'fly', this.opts.shadows); this.bikes.set(b.id, view); }
       const p = prev.get(b.id);
       const pose: Pose = p
         ? {
@@ -159,6 +168,7 @@ export class GameRenderer {
           pitch: (p.pitch ?? b.pitch) + (b.pitch - (p.pitch ?? b.pitch)) * alpha,
         }
         : { s: b.s, d: b.d, h: b.h, heading: b.heading, pitch: b.pitch };
+      view.sunDir = this.light.sunDir;
       view.update(world, b, pose, dt, time, this.anchorWorld);
     }
     for (const [id, v] of this.bikes) if (!live.has(id)) { v.dispose(); this.bikes.delete(id); }
@@ -174,6 +184,14 @@ export class GameRenderer {
         boosting: focus.boostTimer > 0 || focus.boosting, alive: focus.state === 'racing',
       });
     }
+    // time of day: lights, sky, fog, glow, exposure, bloom
+    const L = lightAt(this.hour, world.track.tunnel ? 'underwater' : 'surface');
+    this.light = L;
+    const focusPos = fv ? fv.worldPos : this.rig.camera.position;
+    this.lights.update(L, focusPos);
+    this.env.applyLight(L, this.rig.camera.position);
+    this.renderer.toneMappingExposure = P.exposure * L.exposure;
+    this.bloom.strength = (P.id === 'coastal' ? 0.08 : 0.3) + L.glow * (P.id === 'coastal' ? (world.track.tunnel ? 0.15 : 0.4) : 0.6);
     this.env.update(time, this.rig.camera.position);
     if (present) this.composer.render(dt);
   }

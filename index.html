@@ -26,7 +26,7 @@
       <div class="row"><span class="lbl">CLEAN</span> <span id="h-clean">x1.0</span></div>
       <div class="row"><span class="lbl">BOUNTY</span> <span id="h-bounty">$0</span></div>
     </div>
-    <div id="hud-tc"><span class="lbl">RACE ENDS IN</span> <span id="h-race">2:00:00</span></div>
+    <div id="hud-tc"><span class="lbl">RACE ENDS IN</span> <span id="h-race">2:00:00</span> <span id="h-tod" class="tod"></span></div>
     <div id="hud-tr" class="panel">
       <div id="lb-title">TOTAL SCORE <small>[TAB]</small></div>
       <ol id="lb"></ol>
@@ -117,7 +117,7 @@
       <div><b>LEFT CLICK</b> aim &amp; hold ripline</div>
       <div><b>Q / E</b> auto-ripline left / right</div>
       <div><b>1 2 3</b> pick upgrade after a lap</div>
-      <div><b>TAB</b> leaderboards &nbsp; <b>M</b> mute &nbsp; <b>ESC</b> menu &nbsp; <b>C</b> camera</div>
+      <div><b>TAB</b> leaderboards &nbsp; <b>M</b> mute &nbsp; <b>ESC</b> menu &nbsp; <b>C</b> camera &nbsp; <b>[ ]</b> time ±1h</div>
       <div class="dim">Gamepad: left stick steer, right stick aim, X aimed ripline, LB/RB auto ripline, RT/LT gas/brake, A jump, B power turn, Y boost, Start menu</div>
     </div>
     <div class="tips">
@@ -133,6 +133,17 @@
       <button id="menu-resume">RESUME</button>
       <button id="menu-settings" class="setting">SETTINGS</button>
       <button id="menu-calibrate" class="setting touch-only">SET LEVEL (hold phone how you like)</button>
+      <div id="race-tools">
+        <div class="rt-title">RACE TOOLS <small>(testing)</small></div>
+        <label class="rt-row">TIME OF DAY <span id="rt-time">08:00</span>
+          <input id="rt-slider" type="range" min="0" max="24" step="0.05" /></label>
+        <div class="rt-row">CLOCK SPEED
+          <div class="seg" id="rt-speed">
+            <button data-mult="0">PAUSED</button><button data-mult="1">NORMAL</button><button data-mult="10">10×</button><button data-mult="100">100×</button>
+          </div>
+        </div>
+        <button id="rt-new" class="setting">NEW RACE · RANDOM TIME</button>
+      </div>
       <button id="menu-leave">LEAVE RACE</button>
     </div>
     <p class="dim">Esc to resume</p>

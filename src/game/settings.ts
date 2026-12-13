@@ -21,6 +21,8 @@ export interface Settings {
   palette: 'coastal' | 'neon';
   /** Ripline buttons: hold to stay latched, or press once to latch / again to let go */
   ripMode: 'hold' | 'toggle';
+  /** Real-time shadows. auto = on for computers, off for phones */
+  shadows: 'auto' | 'on' | 'off';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   speedLines: true,
   palette: 'coastal',
   ripMode: 'hold',
+  shadows: 'auto',
 };
 
 type Show = 'all' | 'fly' | 'touch';
@@ -59,6 +62,7 @@ export const SETTINGS_SCHEMA: SettingDef[] = [
     { value: 'far', label: 'FAR' }, { value: 'sky', label: 'SKY' },
   ], show: 'all' },
   { key: 'speedLines', type: 'toggle', label: 'SPEED LINES', on: 'ON', off: 'OFF', show: 'all' },
+  { key: 'shadows', type: 'choice', label: 'SHADOWS (reloads the page)', options: [{ value: 'auto', label: 'AUTO' }, { value: 'on', label: 'ON' }, { value: 'off', label: 'OFF (faster)' }], show: 'all' },
   { key: 'palette', type: 'choice', label: 'COLOR PALETTE (reloads the page)', options: [{ value: 'coastal', label: 'COASTAL PASTEL' }, { value: 'neon', label: 'NEON NIGHT' }], show: 'all' },
 ];
 

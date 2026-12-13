@@ -28,6 +28,23 @@ npm run build      # production build in dist/
 | Pause menu / leave race | Esc | Start (A resume, B back) |
 | Cycle camera (Close / Chase / High / Far / Sky) | C, or Camera in the pause menu | Back / View |
 
+### Time of day
+
+Every race starts at a random hour, and dawn, golden hour and dusk come up more often. Everyone in the same race window gets the same hour. The clock runs 6× faster than real time, so a 2-hour race covers 12 hours of light:
+
+- **The sun:** it rises in the east, passes overhead at noon and sets in the west, with real shadows (long at dawn and dusk, short at noon).
+- **The sky:** sky, fog, clouds and light color shift through the day.
+- **After dark:** windows, lane lights and signs glow, and the moon and stars come out. Underwater, the lagoon darkens and the sunken city lights up.
+
+The current local time shows next to the race timer.
+
+**Testing:** the pause menu has **Race Tools**:
+- a time-of-day slider
+- clock speed (paused / normal / 10× / 100×)
+- **New Race · Random Time**
+
+Also `[` / `]` nudge the clock ±1 hour, and `?time=18.5` starts every race at that hour.
+
 ### Settings
 
 Open **⚙** on the start screen, or **SETTINGS** in the pause menu (Esc / II). Your choices are saved in the browser.
@@ -37,7 +54,7 @@ Open **⚙** on the start screen, or **SETTINGS** in the pause menu (Esc / II). 
 - **Ripline button:** hold to stay latched (default), or toggle (click to latch, click again to let go). Applies to mouse, Q/E and gamepad.
 - **Climb/dive direction:** normal or inverted.
 - **Phone:** tilt or arrow-button steering, invert tilt, and auto-gas.
-- **Display:** camera view, speed lines on/off, and color palette: **Coastal Pastel** (default) or **Neon Night**.
+- **Display:** camera view, speed lines on/off, shadows (auto/on/off), and color palette: **Coastal Pastel** (default) or **Neon Night**.
 - **Reset defaults** puts everything back.
 
 ### On a phone
@@ -92,6 +109,8 @@ Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike thr
 | `?env=underwater` / `?env=alien` | Preview the other environment palettes |
 | `?pixel=1` | Full resolution (default `0.5` gives the chunky retro look) |
 | `?bloom=0` | Turns off glow (faster on weak GPUs) |
+| `?time=7` | Start races at 7:00 (any hour 0–24) |
+| `?shadows=0` / `?shadows=1` | Force real-time shadows off / on |
 | `?field=0` | Don't seed the bots with a fake "race in progress" history |
 | `?autopilot=1` | An AI drives your bike (for demos and screenshots) |
 
