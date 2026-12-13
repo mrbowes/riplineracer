@@ -2,7 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Ripline" />
+  <meta name="theme-color" content="#0a0414" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>Ripline Racer</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -48,6 +55,23 @@
     <div id="wrecked" class="hidden"><div class="big">WRECKED</div><div id="wrecked-by"></div></div>
   </div>
 
+  <div id="touch" class="hidden">
+    <button id="touch-pause" aria-label="Pause">II</button>
+    <div class="tpad tleft">
+      <div class="tbtn steer" data-btn="left">◀</div>
+      <div class="tbtn steer" data-btn="right">▶</div>
+      <div class="tbtn rip" data-btn="ripL">Q<small>LINE</small></div>
+      <div class="tbtn" data-btn="drift">DRIFT</div>
+      <div class="tbtn brake" data-btn="brake">BRAKE</div>
+    </div>
+    <div class="tpad tright">
+      <div class="tbtn rip" data-btn="ripR">E<small>LINE</small></div>
+      <div class="tbtn jump" data-btn="jump">JUMP</div>
+    </div>
+  </div>
+
+  <div id="rotate" class="screen"><div class="phone-icon">📱↻</div><p>Turn your phone sideways to race</p></div>
+
   <div id="start" class="screen">
     <h1>RIPLINE<br/>RACER</h1>
     <p class="tag">2-hour race. Drop in any time. Rack up points. Don't get clotheslined.</p>
@@ -56,7 +80,13 @@
       <input id="name" maxlength="12" placeholder="YOUR NAME" />
       <button id="drop-in">DROP IN</button>
     </div>
-    <div class="controls">
+    <div class="controls touch-hint">
+      <div><b>STEER</b> hold your phone sideways and turn it like a wheel</div>
+      <div><b>GAS</b> automatic — hold BRAKE to slow</div>
+      <div><b>Q / E LINE</b> hold to ripline</div>
+      <div><b>II</b> pause, steering &amp; tilt settings</div>
+    </div>
+    <div class="controls desk-hint">
       <div><b>W / S</b> throttle / brake</div>
       <div><b>A / D</b> steer</div>
       <div><b>RIGHT MOUSE / SHIFT</b> power turn</div>
@@ -77,6 +107,12 @@
     <h2>PAUSED</h2>
     <div class="menu-buttons">
       <button id="menu-resume">RESUME</button>
+      <div id="touch-settings" class="hidden">
+        <button id="menu-steer">STEERING: TILT</button>
+        <button id="menu-calibrate">SET LEVEL (hold phone straight)</button>
+        <label class="slider">TILT SENSITIVITY <input id="menu-sens" type="range" min="0.5" max="2" step="0.1" /></label>
+        <button id="menu-invert">INVERT TILT: OFF</button>
+      </div>
       <button id="menu-leave">LEAVE RACE</button>
     </div>
     <p class="dim">Esc to resume</p>

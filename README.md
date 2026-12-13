@@ -25,6 +25,17 @@ npm run build      # production build in dist/
 | Mute | M | |
 | Pause menu / leave race | Esc | |
 
+### On a phone
+
+Open the site on your phone and hold it sideways. When you tap **DROP IN**, the browser asks for motion access: allow it.
+
+- **Steer:** turn the phone like a steering wheel. The angle you're holding it at when you drop in counts as "straight".
+- **Gas:** automatic. Hold **BRAKE** to slow down.
+- **Buttons:** Q LINE and E LINE (hold to ripline), DRIFT, and JUMP.
+- **Pause (II):** opens the menu, where you can switch between tilt and arrow-button steering, re-set the level, change tilt sensitivity, or invert tilt.
+- **Full screen:** in Safari, use Share → *Add to Home Screen* to play without the browser bar.
+- **Upgrades:** tap a card to pick it. Tap the leaderboard to switch boards.
+
 ## How it plays
 
 - **Ripline:** Hold Q or E to fire a line at the best anchor on that side: a pillar first, otherwise the wall. Let go of the key to release it.

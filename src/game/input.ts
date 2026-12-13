@@ -7,6 +7,7 @@
 //            B or X = power turn, D-pad left/up/right = pick upgrade 1/2/3
 
 import { InputState, emptyInput } from '../sim/types';
+import { TouchControls } from './touch';
 
 export class Input {
   private keys = new Set<string>();
@@ -17,6 +18,11 @@ export class Input {
   onMute: (() => void) | null = null;
   onEscape: (() => void) | null = null;
   onAny: (() => void) | null = null;
+  touch: TouchControls | null = null;
+  touchActive = false;
+
+  /** Pick an upgrade card (from a tap/click on the card). */
+  queuePick(n: number) { this.pickQueued = n; }
 
   constructor(target: HTMLElement) {
     window.addEventListener('keydown', (e) => {
@@ -57,6 +63,22 @@ export class Input {
     inp.ripRight = this.k('KeyE');
     inp.pick = this.pickQueued;
     this.pickQueued = 0;
+
+    // phone: tilt (or on-screen arrows) + buttons
+    const t = this.touch;
+    if (t && this.touchActive) {
+      const tilt = t.tiltSteer(dt);
+      const btnSteer = (t.isHeld('right') ? 1 : 0) - (t.isHeld('left') ? 1 : 0);
+      if (btnSteer !== 0) inp.steer = btnSteer;
+      else if (tilt !== null) inp.steer = tilt;
+      const brake = t.isHeld('brake');
+      if (brake) inp.brake = 1;
+      if (t.settings.autoGas && !brake) inp.throttle = 1;
+      inp.jump ||= t.isHeld('jump');
+      inp.ripLeft ||= t.isHeld('ripL');
+      inp.ripRight ||= t.isHeld('ripR');
+      inp.powerTurn ||= t.isHeld('drift');
+    }
 
     // gamepad (merged with keyboard)
     const pads = navigator.getGamepads?.() ?? [];

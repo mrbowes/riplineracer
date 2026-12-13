@@ -146,7 +146,7 @@ export class Hud {
       this.offerKey = key;
       $('offer-cards').innerHTML = o.choices.map((id, i) => {
         const u = UPGRADES[id];
-        return `<div class="card"><div class="num">${i + 1}</div><div class="name">${u.name}</div><div class="cat">${u.category}${u.kind === 'instant' ? ' · instant' : ''}</div><div class="desc">${u.description}</div></div>`;
+        return `<div class="card" data-pick="${i + 1}"><div class="num">${i + 1}</div><div class="name">${u.name}</div><div class="cat">${u.category}${u.kind === 'instant' ? ' · instant' : ''}</div><div class="desc">${u.description}</div></div>`;
       }).join('');
     }
     const left = Math.max(0, o.expires - w.time) / CONFIG.upgrades.offerTimeout;
@@ -156,13 +156,12 @@ export class Hud {
   private board(w: World, me: Bike) {
     const titles: Record<BoardMode, string> = { total: 'TOTAL SCORE', best: 'BEST LAP', ppm: 'POINTS / MIN' };
     $('lb-title').innerHTML = `${titles[this.mode]} <small>[TAB]</small>`;
-    const rows = rank(w, this.mode).slice(0, 10);
-    if (!rows.some((r) => r.bike === me)) {
-      const all = rank(w, this.mode);
-      const i = all.findIndex((r) => r.bike === me);
-      if (i >= 0) rows[rows.length - 1] = all[i];
-    }
     const all = rank(w, this.mode);
+    const rows = all.slice(0, 10);
+    if (!rows.some((r) => r.bike === me)) {
+      const mine = all.find((r) => r.bike === me);
+      if (mine) rows[rows.length - 1] = mine;
+    }
     $('lb').innerHTML = rows.map((r) => {
       const pos = all.indexOf(r) + 1;
       return `<li class="${r.bike === me ? 'me' : ''}"><span><span class="pos">${pos}.</span> <span style="color:${hex(r.bike.color)}">${r.bike.name}</span></span><span>${r.label}</span></li>`;

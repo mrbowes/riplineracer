@@ -15,6 +15,7 @@ import { Input } from './input';
 import { AudioManager } from '../audio/audio';
 import { loadProfile, saveProfile, Profile } from './profile';
 import { Rng } from '../shared/math';
+import { isTouchDevice } from './touch';
 
 export interface GameParams {
   bots: number;
@@ -34,8 +35,9 @@ export function readParams(): GameParams {
     bots: num('bots', CONFIG.race.botCount),
     bikeAnchors: q.get('bikeAnchors') === '1' || CONFIG.ripline.allowBikeAnchors,
     raceMinutes: num('raceMinutes', CONFIG.race.durationMinutes),
-    pixelScale: num('pixel', 0.5),
-    bloom: q.get('bloom') !== '0',
+    // phones: a bit more resolution (small screens) and no bloom (saves GPU)
+    pixelScale: num('pixel', isTouchDevice() ? 0.75 : 0.5),
+    bloom: q.has('bloom') ? q.get('bloom') !== '0' : !isTouchDevice(),
     environment: q.get('env') ?? undefined,
     simulatedField: q.get('field') !== '0',
     autopilot: q.get('autopilot') === '1',
