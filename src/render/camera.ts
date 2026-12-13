@@ -35,7 +35,7 @@ export class CameraRig {
   private lines: THREE.LineSegments;
   private linePos: Float32Array;
   private seeds: Float32Array;
-  private N = 140;
+  private N = 70;
   private snapped = false;
   preset: CameraPreset = 'chase';
 
@@ -47,7 +47,7 @@ export class CameraRig {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.linePos, 3));
     this.lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({
-      color: 0xc8f6ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+      color: 0x8fd8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
     }));
     this.lines.frustumCulled = false;
     this.camera.add(this.lines);
@@ -99,9 +99,9 @@ export class CameraRig {
 
     // speed lines in camera space
     const mat = this.lines.material as THREE.LineBasicMaterial;
-    mat.opacity = Math.max(0, Math.min(0.8, (ratio - 0.55) * 1.6)) + (t.boosting ? 0.3 : 0);
+    mat.opacity = Math.max(0, Math.min(0.3, (ratio - 0.7) * 0.9)) + (t.boosting ? 0.12 : 0);
     const move = sp * 1.6 * dt;
-    const len = 0.5 + sp * 0.06;
+    const len = 0.3 + sp * 0.035;
     for (let i = 0; i < this.N; i++) {
       this.seeds[i * 3 + 2] += move;
       if (this.seeds[i * 3 + 2] > -1) this.respawnLine(i, -90 + Math.random() * 10);
