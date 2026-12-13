@@ -21,7 +21,6 @@ describe('track', () => {
     expect(types).toContain('ramp');
     expect(types).toContain('gap');
     expect(types).toContain('loop');
-    expect(track.pillars.length).toBeGreaterThan(5);
     // the loop goes upside down
     const loop = track.features.find((f) => f.type === 'loop')!;
     expect(track.upYAt((loop.s0 + loop.s1) / 2)).toBeLessThan(-0.9);
@@ -84,8 +83,12 @@ describe('world', () => {
   });
 
   it('swinging on a pillar with a long line builds speed', () => {
-    const w = new World(track, { seed: 1 });
-    const p = track.pillars[2];
+    // test track with one pillar (the main track currently has none)
+    const def = JSON.parse(JSON.stringify(trackDef)) as TrackDef;
+    (def.pieces[0] as { pillars?: unknown }).pillars = [{ at: 0.6, d: -6 }];
+    const ptrack = new Track(def);
+    const w = new World(ptrack, { seed: 1 });
+    const p = ptrack.pillars[0];
     expect(p.d).toBeLessThan(0);
     const b = w.addBike('p', false, 0, p.s - 4, p.d + 16);
     b.vs = 60; b.invulnTimer = 0;

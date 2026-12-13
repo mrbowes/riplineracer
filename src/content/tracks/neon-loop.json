@@ -4,24 +4,18 @@
   "environment": "cyberpunk",
   "halfWidth": 14,
   "pieces": [
-    { "type": "straight", "length": 160, "pillars": [{ "at": 0.8, "d": 6 }] },
-    { "type": "turn", "angle": 90, "radius": 110, "bank": 12, "pillars": [{ "at": 0.5, "d": 9 }] },
-    { "type": "straight", "length": 220, "pillars": [
-      { "at": 0.25, "d": -6 }, { "at": 0.5, "d": 6 }, { "at": 0.75, "d": 0 }
-    ] },
+    { "type": "straight", "length": 160 },
+    { "type": "turn", "angle": 90, "radius": 110, "bank": 12 },
+    { "type": "straight", "length": 220 },
     { "type": "ramp", "length": 40, "height": 3, "launch": 0.28 },
     { "type": "gap", "length": 45 },
     { "type": "straight", "length": 160 },
     { "type": "turn", "angle": 90, "radius": 110, "bank": 14 },
     { "type": "straight", "length": 140, "rise": 18 },
     { "type": "loop", "radius": 26 },
-    { "type": "straight", "length": 120, "pillars": [{ "at": 0.5, "d": -7 }, { "at": 0.5, "d": 7 }] },
-    { "type": "turn", "angle": 90, "radius": 110, "bank": 12, "rise": -18, "pillars": [{ "at": 0.5, "d": 9 }] },
-    { "type": "straight", "length": 465, "pillars": [
-      { "at": 0.12, "d": 0 }, { "at": 0.24, "d": -8 }, { "at": 0.32, "d": 7 },
-      { "at": 0.45, "d": -3 }, { "at": 0.58, "d": 8 }, { "at": 0.66, "d": -8 },
-      { "at": 0.8, "d": 2 }
-    ] },
+    { "type": "straight", "length": 120 },
+    { "type": "turn", "angle": 90, "radius": 110, "bank": 12, "rise": -18 },
+    { "type": "straight", "length": 465 },
     { "type": "turn", "angle": 90, "radius": 110, "bank": 12 },
     { "type": "straight", "length": 100 }
   ]
