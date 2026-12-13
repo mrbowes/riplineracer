@@ -165,3 +165,24 @@ body.touch #menu .dim { display: none; }
 .boostbar span { position: absolute; right: 4px; top: 1px; font-family: var(--head); font-size: 7px; color: #fff; text-shadow: none; }
 .tright { grid-template-columns: 78px 110px; grid-template-areas: "boost jump" "rip jump"; }
 .tright .boost { grid-area: boost; border-color: var(--cyan); }
+
+/* ---------------- modes ---------------- */
+.modes { display: flex; gap: 12px; margin: 4px 0 10px; }
+.mode { font-family: var(--head); font-size: 13px; padding: 10px 16px; color: #fff; text-decoration: none; border: 2px solid #555; background: rgba(10,4,20,0.6); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.mode small { font-family: var(--body); font-size: 16px; color: #aaa; }
+.mode.active { border-color: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+.fly-only { display: none !important; }
+body.fly .fly-only { display: grid !important; }
+body.fly .drive-only { display: none !important; }
+body.fly .touch-hint .fly-only { display: block !important; }
+body.fly .menu-buttons .fly-only { display: block !important; }
+body:not(.touch) .controls.desk-hint.fly-only { display: none !important; }
+body.fly:not(.touch) .controls.desk-hint.fly-only { display: grid !important; }
+body.touch .controls.desk-hint { display: none !important; }
+body.fly #touch .jump { display: none; }
+body.fly .tright { grid-template-areas: "boost" "rip"; grid-template-columns: 96px; }
+.pitchbtn { display: none !important; }
+body.fly #touch.buttons-mode .pitchbtn { display: flex !important; }
+body.fly #touch.buttons-mode .tleft { grid-template-areas: "rip drift" "brake brake" "l r" "u d"; }
+body.fly #touch.buttons-mode [data-btn="up"] { grid-area: u; } body.fly #touch.buttons-mode [data-btn="down"] { grid-area: d; }
+body.touch .modes .mode { font-size: 10px; padding: 6px 10px; }

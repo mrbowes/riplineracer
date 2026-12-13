@@ -94,6 +94,18 @@ export const CONFIG = {
     accelMult: 2.4,
   },
 
+  /** Flight mode (underwater tunnel). Uses bike stats for speed/accel. */
+  fly: {
+    pitchRate: 1.7,         // rad/s nose up/down
+    maxPitch: 1.0,          // ~57 degrees
+    autoLevel: 1.2,         // how fast the nose drifts back to level with no input
+    shipRadius: 1.2,
+    gripMult: 0.85,         // a touch floatier than the bike
+    curvePushMult: 0.6,
+    lineHitRadius: 1.8,     // lines are thick energy cables underwater
+    pillarSwingRadius: 5,   // tighter swings: the tube is only ~24m across
+  },
+
   loot: {
     count: 10,
     respawnSeconds: 8,

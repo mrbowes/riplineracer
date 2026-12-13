@@ -12,16 +12,18 @@ export interface InputState {
   ripRight: boolean;    // held
   /** 1-3 to choose an upgrade card, 0 = none */
   pick: number;
+  /** Flight only: -1 (dive) .. 1 (climb) */
+  pitch: number;
 }
 
 export const emptyInput = (): InputState => ({
-  steer: 0, throttle: 0, brake: 0, jump: false, powerTurn: false, boost: false, ripLeft: false, ripRight: false, pick: 0,
+  steer: 0, throttle: 0, brake: 0, jump: false, powerTurn: false, boost: false, ripLeft: false, ripRight: false, pick: 0, pitch: 0,
 });
 
 /** Something a ripline can latch onto. Bike anchors are how player-tethering works. */
 export type Anchor =
   | { kind: 'pillar'; index: number }
-  | { kind: 'wall'; s: number; d: number }
+  | { kind: 'wall'; s: number; d: number; h?: number }
   | { kind: 'bike'; id: number };
 
 export type RipPhase = 'ready' | 'flying' | 'attached' | 'cooldown';
@@ -37,7 +39,8 @@ export interface RiplineState {
   targetLen: number;
   attachTime: number;
   swept: number;
-  lastAngle: number;
+  /** unit direction anchor->rider last tick (to measure how far you've swung) */
+  lastDir: [number, number, number];
   cooldown: number;
   cooldownMax: number;
   /** victims recently hit by this line -> sim time, to avoid multi-hits */
@@ -61,6 +64,7 @@ export interface Bike {
   s: number; d: number; h: number;
   vs: number; vd: number; vh: number;
   heading: number;          // radians relative to track direction (+ = right)
+  pitch: number;            // flight only: radians nose-up
   grounded: boolean;
   prevS: number; prevD: number;
 
@@ -123,4 +127,4 @@ export type GameEvent =
 export type DamageCause = 'wall' | 'pillar' | 'bike' | 'line';
 export type LootKind = 'speed' | 'health';
 
-export interface Loot { id: number; s: number; d: number; kind: LootKind; active: boolean; respawnAt: number }
+export interface Loot { id: number; s: number; d: number; h: number; kind: LootKind; active: boolean; respawnAt: number }

@@ -17,18 +17,24 @@ export interface PillarDef {
   height?: number;
 }
 
-export type TrackPiece =
+export type TrackPiece = (
   | { type: 'straight'; length: number; rise?: number; pillars?: PillarDef[] }
   | { type: 'turn'; angle: number; radius: number; bank?: number; rise?: number; pillars?: PillarDef[] }
   | { type: 'loop'; radius: number; sideShift?: number }
   | { type: 'ramp'; length: number; height?: number; launch?: number }
-  | { type: 'gap'; length: number };
+  | { type: 'gap'; length: number }
+) & {
+  /** Tunnel tracks: tube radius from this piece on (eases in over ~40m). */
+  tubeRadius?: number;
+};
 
 export interface TrackDef {
   id: string;
   name: string;
   environment: string;
   halfWidth: number;
+  /** Flight tracks: the ribbon is the centerline of a tube of radius halfWidth. */
+  tunnel?: boolean;
   pieces: TrackPiece[];
 }
 
@@ -58,6 +64,8 @@ export class Track {
   readonly up: Float64Array;
   readonly right: Float64Array;
   readonly curv: Float64Array;
+  readonly radius: Float64Array;
+  readonly tunnel: boolean;
   readonly features: Feature[];
   readonly pillars: Pillar[];
   /** Position error that was closed by shearing the track (for diagnostics). */
@@ -76,6 +84,8 @@ export class Track {
     this.up = built.up;
     this.right = built.right;
     this.curv = built.curv;
+    this.radius = built.radius;
+    this.tunnel = !!def.tunnel;
     this.features = built.features;
     this.pillars = built.pillars;
     this.closureError = built.closureError;
@@ -118,6 +128,12 @@ export class Track {
   curvatureAt(s: number) {
     const [a, b, t] = this.idx(s);
     return this.curv[a] + (this.curv[b] - this.curv[a]) * t;
+  }
+
+  /** Tunnel radius at s (equals halfWidth on road tracks). */
+  radiusAt(s: number) {
+    const [a, b, t] = this.idx(s);
+    return this.radius[a] + (this.radius[b] - this.radius[a]) * t;
   }
 
   /** World-space Y of the tangent: >0 means uphill. */
@@ -231,6 +247,19 @@ function build(def: TrackDef) {
   const rawN = pts.length;
   const cum = new Float64Array(rawN);
   for (let i = 1; i < rawN; i++) cum[i] = cum[i - 1] + v3len(v3sub(pts[i], pts[i - 1]));
+  // tube radius per raw sample (eases from the previous piece's radius)
+  const rawRad = new Float64Array(rawN).fill(def.halfWidth);
+  {
+    let prev = def.halfWidth;
+    for (const r of ranges) {
+      const target = r.piece.tubeRadius ?? prev;
+      for (let i = r.i0; i <= r.i1; i++) {
+        const t = Math.min(1, (cum[i] - cum[r.i0]) / 40);
+        rawRad[i] = prev + (target - prev) * t;
+      }
+      prev = target;
+    }
+  }
   const err = v3sub(pts[0], pts[rawN - 1]);
   const closureError = v3len(err);
   const headingError = Math.acos(Math.max(-1, Math.min(1, v3dot(v3norm(f), v3(0, 0, -1))))) * 180 / Math.PI;
@@ -248,6 +277,7 @@ function build(def: TrackDef) {
   const pos = new Float64Array(n * 3);
   const upA = new Float64Array(n * 3);
   const rollA = new Float64Array(n);
+  const radius = new Float64Array(n);
   let seg = 0;
   for (let j = 0; j < n; j++) {
     const s = j * ds;
@@ -262,6 +292,7 @@ function build(def: TrackDef) {
     upA[j * 3 + 1] = ua.y + (ub.y - ua.y) * t;
     upA[j * 3 + 2] = ua.z + (ub.z - ua.z) * t;
     rollA[j] = rolls[seg] + (rolls[seg + 1] - rolls[seg]) * t;
+    radius[j] = rawRad[seg] + (rawRad[seg + 1] - rawRad[seg]) * t;
   }
 
   // ---- frames: tangent by central difference, up orthonormalized + bank roll ----
@@ -297,11 +328,12 @@ function build(def: TrackDef) {
     if (pc.type === 'loop') features.push({ type: 'loop', s0, s1 });
     if ((pc.type === 'straight' || pc.type === 'turn') && pc.pillars) {
       for (const pd of pc.pillars) {
-        pillars.push({ s: s0 + (s1 - s0) * pd.at, d: pd.d, radius: pd.radius ?? 1.6, height: pd.height ?? 14 });
+        // in tunnels, columns run floor to ceiling
+        pillars.push({ s: s0 + (s1 - s0) * pd.at, d: pd.d, radius: pd.radius ?? 1.6, height: pd.height ?? (def.tunnel ? 999 : 14) });
       }
     }
   }
   features.sort((a, b) => a.s0 - b.s0);
 
-  return { length, n, pos, tan, up, right, curv, features, pillars, closureError, headingError };
+  return { length, n, pos, tan, up, right, curv, radius, features, pillars, closureError, headingError };
 }

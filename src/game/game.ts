@@ -1,10 +1,12 @@
 // Glue: fixed-timestep loop that feeds inputs into the World, then renders,
 // updates the HUD and plays audio. Also handles joining, race resets and saves.
 
-import trackDef from '../content/tracks/neon-loop.json';
+import neonLoop from '../content/tracks/neon-loop.json';
+import abyssRun from '../content/tracks/abyss-run.json';
 import { CONFIG } from '../sim/config';
 import { Track, TrackDef } from '../sim/track';
 import { World } from '../sim/world';
+import { FlyWorld } from '../sim/flyWorld';
 import { BotBrain, BOT_COLORS, BOT_NAMES } from '../sim/bots';
 import { GameEvent, InputState } from '../sim/types';
 import { Assets } from '../render/assets';
@@ -17,7 +19,10 @@ import { loadProfile, saveProfile, Profile } from './profile';
 import { Rng } from '../shared/math';
 import { isTouchDevice } from './touch';
 
+export type GameMode = 'drive' | 'fly';
+
 export interface GameParams {
+  mode: GameMode;
   bots: number;
   bikeAnchors: boolean;
   raceMinutes: number;
@@ -32,6 +37,7 @@ export function readParams(): GameParams {
   const q = new URLSearchParams(location.search);
   const num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d);
   return {
+    mode: q.get('mode') === 'fly' ? 'fly' : 'drive',
     bots: num('bots', CONFIG.race.botCount),
     bikeAnchors: q.get('bikeAnchors') === '1' || CONFIG.ripline.allowBikeAnchors,
     raceMinutes: num('raceMinutes', CONFIG.race.durationMinutes),
@@ -67,7 +73,7 @@ export class Game {
   paused = false;
 
   constructor(container: HTMLElement, assets: Assets, private params: GameParams) {
-    this.track = new Track(trackDef as TrackDef);
+    this.track = new Track((params.mode === 'fly' ? abyssRun : neonLoop) as TrackDef);
     this.profile = loadProfile();
     this.newWorld(true);
     this.renderer = new GameRenderer(container, assets, this.world, {
@@ -75,6 +81,7 @@ export class Game {
     });
     this.renderer.focusId = this.world.bikes[0]?.id ?? null;
     this.input = new Input(container);
+    this.input.flyMode = params.mode === 'fly';
     this.input.onTab = () => this.hud.cycleBoard();
     this.input.onMute = () => this.audio.toggleMute();
     this.audio = new AudioManager(assets);
@@ -86,7 +93,8 @@ export class Game {
     const dur = this.params.raceMinutes * 60;
     // everyone shares one race clock: races start on fixed wall-clock boundaries
     const elapsed = joinInProgress && CONFIG.race.alignToWallClock ? (Date.now() / 1000) % dur : 0;
-    this.world = new World(this.track, {
+    const WorldClass = this.params.mode === 'fly' ? FlyWorld : World;
+    this.world = new WorldClass(this.track, {
       seed: this.seed++, allowBikeAnchors: this.params.bikeAnchors, raceDuration: dur, raceElapsed: elapsed,
     });
     this.brains.clear();
@@ -165,7 +173,7 @@ export class Game {
 
   private tick() {
     const w = this.world;
-    for (const b of w.bikes) this.prev.set(b.id, { s: b.s, d: b.d, h: b.h, heading: b.heading });
+    for (const b of w.bikes) this.prev.set(b.id, { s: b.s, d: b.d, h: b.h, heading: b.heading, pitch: b.pitch });
     const inputs = new Map<number, InputState>();
     for (const b of w.bikes) {
       const brain = this.brains.get(b.id);

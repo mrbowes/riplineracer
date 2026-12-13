@@ -27,7 +27,7 @@ const KEY = 'riplineracer.touch.v1';
 const MAX_ANGLE = (28 * Math.PI) / 180;  // full lock at 28 degrees of wheel rotation
 const DEADZONE = (2.5 * Math.PI) / 180;
 
-type Btn = 'left' | 'right' | 'brake' | 'jump' | 'ripL' | 'ripR' | 'drift' | 'boost';
+type Btn = 'left' | 'right' | 'up' | 'down' | 'brake' | 'jump' | 'ripL' | 'ripR' | 'drift' | 'boost';
 
 export class TouchControls {
   settings: TouchSettings;
@@ -35,6 +35,9 @@ export class TouchControls {
   tiltPermission: 'unknown' | 'granted' | 'denied' = 'unknown';
   private angle: number | null = null;      // current gravity angle in screen plane
   private neutral: number | null = null;
+  private tipAngle: number | null = null;    // how upright the screen is (flight pitch)
+  private tipNeutral: number | null = null;
+  private smoothedPitch = 0;
   private smoothed = 0;
   private held = new Map<Btn, Set<number>>();
   readonly root: HTMLElement;
@@ -84,10 +87,11 @@ export class TouchControls {
 
   private calibrateSoon() {
     this.neutral = null; // set from the next reading
+    this.tipNeutral = null;
   }
 
   /** Make the current pose "straight ahead". */
-  calibrate() { this.neutral = this.angle; this.smoothed = 0; }
+  calibrate() { this.neutral = this.angle; this.tipNeutral = this.tipAngle; this.smoothed = 0; this.smoothedPitch = 0; }
 
   private onMotion(e: DeviceMotionEvent) {
     const g = e.accelerationIncludingGravity;
@@ -99,6 +103,9 @@ export class TouchControls {
     // Rotating the phone clockwise (top edge to the right) increases this angle.
     this.angle = Math.atan2(gy, gx);
     if (this.neutral === null) this.neutral = this.angle;
+    // 0 = screen flat, 90deg = screen upright. Sign-convention independent.
+    this.tipAngle = Math.atan2(Math.hypot(gx, gy), Math.abs(e.accelerationIncludingGravity?.z ?? 0));
+    if (this.tipNeutral === null) this.tipNeutral = this.tipAngle;
   }
 
   /** Steering from tilt in [-1, 1], or null if tilt isn't usable. */
@@ -113,6 +120,19 @@ export class TouchControls {
     s = Math.sign(s) * Math.pow(Math.abs(s), 1.3);
     this.smoothed += (s - this.smoothed) * Math.min(1, dt * 18);
     return this.smoothed;
+  }
+
+  /** Flight pitch from tipping the phone: top edge toward you = climb. */
+  tiltPitch(dt: number): number | null {
+    if (this.settings.mode !== 'tilt' || this.tiltPermission === 'denied') return null;
+    if (this.tipAngle === null || this.tipNeutral === null) return null;
+    // pulling the top edge toward you flattens the screen (smaller angle) = climb, like a yoke
+    const a = this.tipNeutral - this.tipAngle;
+    const mag = Math.max(0, Math.abs(a) - DEADZONE);
+    let s = Math.sign(a) * Math.min(1, (mag / ((22 * Math.PI) / 180)) * this.settings.sensitivity);
+    s = Math.sign(s) * Math.pow(Math.abs(s), 1.3);
+    this.smoothedPitch += (s - this.smoothedPitch) * Math.min(1, dt * 18);
+    return this.smoothedPitch;
   }
 
   isHeld(b: Btn) { return (this.held.get(b)?.size ?? 0) > 0; }

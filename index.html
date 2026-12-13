@@ -61,6 +61,8 @@
     <div class="tpad tleft">
       <div class="tbtn steer" data-btn="left">◀</div>
       <div class="tbtn steer" data-btn="right">▶</div>
+      <div class="tbtn steer pitchbtn" data-btn="up">▲</div>
+      <div class="tbtn steer pitchbtn" data-btn="down">▼</div>
       <div class="tbtn rip" data-btn="ripL">Q<small>LINE</small></div>
       <div class="tbtn" data-btn="drift">DRIFT</div>
       <div class="tbtn brake" data-btn="brake">BRAKE</div>
@@ -77,6 +79,10 @@
   <div id="start" class="screen">
     <h1>RIPLINE<br/>RACER</h1>
     <p class="tag">2-hour race. Drop in any time. Rack up points. Don't get clotheslined.</p>
+    <div class="modes">
+      <a class="mode" id="mode-drive" href="?">🏍 BIKE<small>Neon Loop</small></a>
+      <a class="mode" id="mode-fly" href="?mode=fly">🌊 FLY<small>Abyss Run · underwater</small></a>
+    </div>
     <div id="race-status"></div>
     <div class="join">
       <input id="name" maxlength="12" placeholder="YOUR NAME" />
@@ -84,11 +90,23 @@
     </div>
     <div class="controls touch-hint">
       <div><b>STEER</b> hold your phone sideways and turn it like a wheel</div>
+      <div class="fly-only"><b>CLIMB / DIVE</b> pull the top edge toward you / push it away</div>
       <div><b>GAS</b> automatic — hold BRAKE to slow, BOOST for a burst</div>
       <div><b>Q / E LINE</b> hold to ripline</div>
       <div><b>II</b> pause, steering &amp; tilt settings</div>
     </div>
-    <div class="controls desk-hint">
+    <div class="controls desk-hint fly-only">
+      <div><b>W / S</b> climb / dive</div>
+      <div><b>A / D</b> steer</div>
+      <div><b>SPACE</b> air-brake (thrust is automatic)</div>
+      <div><b>SHIFT</b> boost</div>
+      <div><b>Q / E</b> hold to ripline left / right</div>
+      <div><b>RIGHT MOUSE / F</b> tight turn</div>
+      <div><b>1 2 3</b> pick upgrade &nbsp; <b>TAB</b> boards</div>
+      <div><b>ESC</b> menu &nbsp; <b>C</b> camera &nbsp; <b>M</b> mute</div>
+      <div class="dim">Gamepad: left stick steers &amp; climbs, LT brake, Y boost, LB/RB ripline</div>
+    </div>
+    <div class="controls desk-hint drive-only">
       <div><b>W / S</b> throttle / brake</div>
       <div><b>A / D</b> steer</div>
       <div><b>SHIFT</b> boost (recharges)</div>
@@ -111,6 +129,7 @@
     <div class="menu-buttons">
       <button id="menu-resume">RESUME</button>
       <button id="menu-camera" class="setting">CAMERA: CHASE</button>
+      <button id="menu-pitch" class="setting fly-only">PITCH: W / PULL BACK = CLIMB</button>
       <div id="touch-settings" class="hidden">
         <button id="menu-steer">STEERING: TILT</button>
         <button id="menu-calibrate">SET LEVEL (hold phone straight)</button>

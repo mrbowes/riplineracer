@@ -21,6 +21,10 @@ export class Input {
   onAny: (() => void) | null = null;
   touch: TouchControls | null = null;
   touchActive = false;
+  /** Flight controls: W/S pitch, auto-thrust, Space air-brake. */
+  flyMode = false;
+  /** Flight: true = W dives (flight-sim style). */
+  invertPitch = false;
 
   /** Pick an upgrade card (from a tap/click on the card). */
   queuePick(n: number) { this.pickQueued = n; }
@@ -57,9 +61,15 @@ export class Input {
     this.smoothSteer += (steer - this.smoothSteer) * Math.min(1, dt * 14);
     if (steer === 0 && Math.abs(this.smoothSteer) < 0.05) this.smoothSteer = 0;
     inp.steer = this.smoothSteer;
-    inp.throttle = this.k('KeyW', 'ArrowUp') ? 1 : 0;
-    inp.brake = this.k('KeyS', 'ArrowDown') ? 1 : 0;
-    inp.jump = this.k('Space');
+    if (this.flyMode) {
+      inp.pitch = (this.k('KeyW', 'ArrowUp') ? 1 : 0) - (this.k('KeyS', 'ArrowDown') ? 1 : 0);
+      inp.brake = this.k('Space') ? 1 : 0;
+      inp.throttle = inp.brake ? 0 : 1;
+    } else {
+      inp.throttle = this.k('KeyW', 'ArrowUp') ? 1 : 0;
+      inp.brake = this.k('KeyS', 'ArrowDown') ? 1 : 0;
+      inp.jump = this.k('Space');
+    }
     inp.powerTurn = this.rightMouse || this.k('KeyF');
     inp.boost = this.k('ShiftLeft', 'ShiftRight');
     inp.ripLeft = this.k('KeyQ');
@@ -74,6 +84,12 @@ export class Input {
       const btnSteer = (t.isHeld('right') ? 1 : 0) - (t.isHeld('left') ? 1 : 0);
       if (btnSteer !== 0) inp.steer = btnSteer;
       else if (tilt !== null) inp.steer = tilt;
+      if (this.flyMode) {
+        const btnPitch = (t.isHeld('up') ? 1 : 0) - (t.isHeld('down') ? 1 : 0);
+        const tp = t.tiltPitch(dt);
+        if (btnPitch !== 0) inp.pitch = btnPitch;
+        else if (tp !== null) inp.pitch = tp;
+      }
       const brake = t.isHeld('brake');
       if (brake) inp.brake = 1;
       if (t.settings.autoGas && !brake) inp.throttle = 1;
@@ -90,11 +106,14 @@ export class Input {
       if (!gp) continue;
       const ax = gp.axes[0] ?? 0;
       if (Math.abs(ax) > 0.15) inp.steer = ax;
+      const ay = gp.axes[1] ?? 0;
+      if (this.flyMode && Math.abs(ay) > 0.15) inp.pitch = -ay;
       const b = (i: number) => gp.buttons[i]?.pressed ?? false;
       const v = (i: number) => gp.buttons[i]?.value ?? 0;
       inp.throttle = Math.max(inp.throttle, v(7));
       inp.brake = Math.max(inp.brake, v(6));
-      inp.jump ||= b(0);
+      if (!this.flyMode) inp.jump ||= b(0);
+      if (this.flyMode && inp.brake > 0.2) inp.throttle = 0;
       inp.ripLeft ||= b(4);
       inp.ripRight ||= b(5);
       inp.powerTurn ||= b(1) || b(2);
@@ -103,6 +122,7 @@ export class Input {
       if (b(0) || v(7) > 0.2) this.onAny?.();
       break;
     }
+    if (this.flyMode && this.invertPitch) inp.pitch = -inp.pitch;
     return inp;
   }
 }

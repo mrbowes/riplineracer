@@ -38,6 +38,7 @@ public/assets/
 - **Object names have meaning:**
   - `wheel_front`, `wheel_rear`: spun around their local X axis
   - `rider_mount` (optional): an empty object where the rider sits
+- Flight mode uses `ship.starter` / `ship.cruiser` (`models/ships/`), with the same conventions minus the wheels.
 - Rider models: materials named `jacket`, `helmet` and `pants` will be swapped by cosmetic unlocks.
 - Keep the poly count modest. Up to 50 bikes may be on screen later.
 
@@ -48,6 +49,7 @@ public/assets/
 | `texture.wall` | 32×16 | Low side barrier. Tiles every 4 m. |
 | `texture.pillar` | 16×64 | Wraps around the pillars. |
 | `texture.skyline` | 32×64 | Building windows, tiled vertically. |
+| `texture.tunnel` | 256×64, with transparency | Glass tube. U runs around the tube (0.75 = floor); V runs along it, tiling every 14 m. Keep it mostly see-through. |
 
 ### Sprites (PNG with transparency)
 | ID | Suggested size | World size |
@@ -58,6 +60,8 @@ public/assets/
 | `sprite.bg.ship` | 48×16 | flies around the city |
 | `sprite.bg.blimp` | 64×24 | slow ad blimp |
 | `sprite.loot.speed` / `sprite.loot.health` | 16×16 | loot icons |
+| `sprite.bg.fish` / `sprite.bg.whale` | 32×32 / 64×24 | underwater background life |
+| `sprite.trackside.kelp` | 16×64 | kelp forest on the seafloor |
 
 ### Audio
 - One-shot sound effects: `audio.sfx.rip_fire`, `rip_attach`, `hit`, `pickup`, `lap`, `wreck`, `jump`, `whip`. If a file is missing, a synthesized sound plays instead.

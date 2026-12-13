@@ -25,6 +25,9 @@ Tracks live in `src/content/tracks/*.json`. A track is a list of **pieces**, lai
 | `loop` | `radius`, `sideShift?` | A full vertical loop. It shifts sideways so the road doesn't hit itself. Riders below `loopMinSpeed` at the top fall off. |
 | `ramp` | `length`, `height?`, `launch?` | Launch speed upward = `launch` × your forward speed |
 | `gap` | `length` | No road. Land past it or fall. |
+| any piece | `tubeRadius?` | Tunnel tracks only: tube radius from here on |
+
+**Tunnel (flight) tracks:** set `"tunnel": true`. `halfWidth` becomes the tube radius. Any piece can set `tubeRadius` to widen or narrow the tube from that piece on (the change eases in over about 40 m). Pillars become floor-to-ceiling columns. Ramps and gaps aren't used in tunnels. See `abyss-run.json`.
 
 **Pillars** are ripline anchors and obstacles. Place them with `at` (0–1 along the piece) and `d` (meters from the center line, + = right). Optional: `radius`, `height`.
 

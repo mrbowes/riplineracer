@@ -15,6 +15,8 @@ export interface Theme {
   buildings: number; buildingTint: number[];
   hemiSky: number; hemiGround: number;
   ads: string[];
+  underwater?: boolean;
+  bloom?: { strength: number; threshold: number };
 }
 
 export const THEMES: Record<string, Theme> = {
@@ -28,13 +30,15 @@ export const THEMES: Record<string, Theme> = {
     ads: ['ZAP COLA', 'NEO 2099', 'RIPLINE', 'CHROME+', 'GHOST NET', 'SYNTH-ICE'],
   },
   underwater: {
-    skyTop: 0x001018, skyHorizon: 0x0a5a6a, skyBottom: 0x00141c,
-    fog: 0x053b48, fogNear: 80, fogFar: 900,
+    skyTop: 0x000a14, skyHorizon: 0x06384a, skyBottom: 0x000c12,
+    fog: 0x021d28, fogNear: 50, fogFar: 650,
     sunTop: 0x8ffff0, sunBottom: 0x2b8fff,
     grid: 0x2bffd0,
-    buildings: 220, buildingTint: [0x0c2a33, 0x123840, 0x0a2028],
-    hemiSky: 0x5fe8ff, hemiGround: 0x022028,
+    buildings: 220, buildingTint: [0x0a1c24, 0x0d2630, 0x08161c],
+    hemiSky: 0x3fb8d8, hemiGround: 0x01141c,
     ads: ['ABYSS LINE', 'TRENCH 9', 'KELP CO', 'DEEP NET'],
+    underwater: true,
+    bloom: { strength: 0.3, threshold: 0.9 },
   },
   alien: {
     skyTop: 0x0b0418, skyHorizon: 0xff7a3a, skyBottom: 0x2a0d08,
@@ -55,9 +59,14 @@ export class Environment {
   private traffic: { points: THREE.Points; lanes: { a: THREE.Vector3; b: THREE.Vector3 }[]; t: Float32Array } | null = null;
   private ads: THREE.Mesh[] = [];
   private sky!: THREE.Mesh;
+  private bubbles: { points: THREE.Points; pos: Float32Array; speed: Float32Array } | null = null;
+  private shafts: THREE.Mesh[] = [];
+  private lastTime = 0;
+  readonly theme: Theme;
 
   constructor(scene: THREE.Scene, track: Track, assets: Assets, themeName: string) {
     const theme = THEMES[themeName] ?? THEMES.cyberpunk;
+    this.theme = theme;
     scene.fog = new THREE.Fog(theme.fog, theme.fogNear, theme.fogFar);
     scene.background = new THREE.Color(theme.skyBottom);
 
@@ -77,7 +86,8 @@ export class Environment {
     this.buildGround(theme, center);
     this.buildCity(theme, assets, center, extent, trackPts);
     this.buildMovers(assets, center, extent);
-    this.buildTrackside(track, assets);
+    if (!track.tunnel) this.buildTrackside(track, assets);
+    if (theme.underwater) this.buildUnderwater(assets, center, extent, trackPts);
 
     const hemi = new THREE.HemisphereLight(theme.hemiSky, theme.hemiGround, 1.1);
     const sun = new THREE.DirectionalLight(theme.sunBottom, 0.7);
@@ -102,6 +112,7 @@ export class Environment {
     this.sky.renderOrder = -10;
     this.group.add(this.sky);
 
+    if (t.underwater) return;
     // stars
     const starGeo = new THREE.BufferGeometry();
     const sp: number[] = [];
@@ -144,7 +155,7 @@ export class Environment {
     tex.anisotropy = 4;
     tex.colorSpace = THREE.SRGBColorSpace;
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000),
-      new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.7, roughness: 1 }));
+      new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: t.underwater ? 0.25 : 0.7, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(c.x, GROUND_Y, c.z);
     this.group.add(ground);
@@ -175,7 +186,7 @@ export class Environment {
       list.forEach((b, i) => {
         m.compose(new THREE.Vector3(b.x, GROUND_Y + b.h / 2, b.z), new THREE.Quaternion(), new THREE.Vector3(b.w, b.h, b.d));
         mesh.setMatrixAt(i, m);
-        mesh.setColorAt(i, col.setHex(t.buildingTint[i % t.buildingTint.length]).multiplyScalar(3));
+        mesh.setColorAt(i, col.setHex(t.buildingTint[i % t.buildingTint.length]).multiplyScalar(t.underwater ? 1.6 : 3));
       });
       this.group.add(mesh);
     });
@@ -258,8 +269,90 @@ export class Environment {
     }
   }
 
+  private buildUnderwater(assets: Assets, c: THREE.Vector3, extent: number, trackPts: THREE.Vector2[]) {
+    // fish schools and a whale cruising around the tunnel
+    const fish = assets.texture('sprite.bg.fish');
+    for (let i = 0; i < 18; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: fish, fog: true }));
+      const s = 8 + Math.random() * 10;
+      sp.scale.set(s, s, 1);
+      this.group.add(sp);
+      this.movers.push({
+        obj: sp, center: c.clone(), radius: extent + 40 + Math.random() * 300,
+        speed: (0.05 + Math.random() * 0.08) * (Math.random() < 0.5 ? -1 : 1),
+        phase: Math.random() * Math.PI * 2, height: -40 + Math.random() * 110,
+      });
+    }
+    const whale = new THREE.Sprite(new THREE.SpriteMaterial({ map: assets.texture('sprite.bg.whale'), fog: false }));
+    whale.scale.set(160, 60, 1);
+    this.group.add(whale);
+    this.movers.push({ obj: whale, center: c.clone(), radius: extent + 250, speed: 0.012, phase: 0, height: 130 });
+
+    // kelp forest on the seafloor near the track
+    const kelp = assets.texture('sprite.trackside.kelp');
+    for (let i = 0; i < 220; i++) {
+      const p = trackPts[Math.floor(Math.random() * trackPts.length)];
+      const ang = Math.random() * Math.PI * 2, r = 25 + Math.random() * 120;
+      const h = 20 + Math.random() * 35;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: kelp }));
+      sp.scale.set(h * 0.28, h, 1);
+      sp.position.set(p.x + Math.cos(ang) * r, GROUND_Y + h / 2, p.y + Math.sin(ang) * r);
+      this.group.add(sp);
+    }
+
+    // light shafts from the surface
+    const cv = document.createElement('canvas'); cv.width = 8; cv.height = 64;
+    const g = cv.getContext('2d')!;
+    const grad = g.createLinearGradient(0, 0, 0, 64);
+    grad.addColorStop(0, 'rgba(170,255,255,0.55)'); grad.addColorStop(1, 'rgba(170,255,255,0)');
+    g.fillStyle = grad; g.fillRect(0, 0, 8, 64);
+    const shaftTex = new THREE.CanvasTexture(cv);
+    for (let i = 0; i < 9; i++) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(14 + Math.random() * 18, 520),
+        new THREE.MeshBasicMaterial({ map: shaftTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide, opacity: 0.5 }));
+      const ang = Math.random() * Math.PI * 2, r = extent * (0.6 + Math.random() * 0.8);
+      m.position.set(c.x + Math.cos(ang) * r, 200, c.z + Math.sin(ang) * r);
+      m.rotation.z = (Math.random() - 0.5) * 0.4;
+      this.shafts.push(m);
+      this.group.add(m);
+    }
+
+    // bubbles drifting up around the camera
+    const N = 500;
+    const pos = new Float32Array(N * 3), speed = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      pos.set([(Math.random() - 0.5) * 120, (Math.random() - 0.5) * 80, (Math.random() - 0.5) * 120], i * 3);
+      speed[i] = 2 + Math.random() * 5;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const points = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xbffaff, size: 0.35, transparent: true, opacity: 0.7, depthWrite: false }));
+    points.frustumCulled = false;
+    this.bubbles = { points, pos, speed };
+    this.group.add(points);
+  }
+
   update(time: number, camPos: THREE.Vector3) {
+    const dt = Math.min(0.1, Math.max(0, time - this.lastTime));
+    this.lastTime = time;
     this.sky.position.copy(camPos);
+    if (this.bubbles) {
+      const { points, pos, speed } = this.bubbles;
+      points.position.copy(camPos);
+      for (let i = 0; i < speed.length; i++) {
+        pos[i * 3 + 1] += speed[i] * dt;
+        pos[i * 3] += Math.sin(time * 2 + i) * 0.3 * dt;
+        if (pos[i * 3 + 1] > 40) {
+          pos[i * 3 + 1] = -40;
+          pos[i * 3] = (Math.random() - 0.5) * 120; pos[i * 3 + 2] = (Math.random() - 0.5) * 120;
+        }
+      }
+      points.geometry.attributes.position.needsUpdate = true;
+    }
+    for (const [i, m] of this.shafts.entries()) {
+      m.lookAt(camPos.x, m.position.y, camPos.z);
+      (m.material as THREE.MeshBasicMaterial).opacity = 0.16 + Math.sin(time * 0.7 + i) * 0.07;
+    }
     for (const m of this.movers) {
       const a = m.phase + time * m.speed;
       m.obj.position.set(m.center.x + Math.cos(a) * m.radius, m.height + Math.sin(time * 0.3 + m.phase) * 6, m.center.z + Math.sin(a) * m.radius);

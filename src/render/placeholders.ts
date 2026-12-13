@@ -59,6 +59,20 @@ export function makeTexture(name: string): THREE.Texture {
       for (let y = 6; y < 64; y += 12) { g.fillStyle = '#ff2bd6'; g.fillRect(6, y, 4, 2); }
       return PX(new THREE.CanvasTexture(c));
     }
+    case 'tex:tunnel': {
+      // u = around the tube (0.75 = floor), v = along it. Mostly see-through glass.
+      const [c, g] = canvas(256, 64);
+      g.clearRect(0, 0, 256, 64);
+      g.fillStyle = 'rgba(60,190,210,0.07)'; g.fillRect(0, 0, 256, 64);
+      g.fillStyle = 'rgba(120,230,255,0.22)';
+      for (let x = 0; x < 256; x += 16) g.fillRect(x, 0, 1, 64);     // panel seams
+      g.fillRect(0, 0, 256, 1);
+      g.fillStyle = 'rgba(43,240,255,0.95)';
+      g.fillRect(190, 0, 4, 30);                                     // dashed floor guide (u=0.75)
+      g.fillStyle = 'rgba(255,43,214,0.85)';
+      g.fillRect(0, 0, 1, 64); g.fillRect(127, 0, 2, 64); g.fillRect(63, 0, 1, 64); // side + ceiling rails
+      return PX(new THREE.CanvasTexture(c));
+    }
     case 'tex:windows': {
       const [c, g] = canvas(32, 64);
       g.fillStyle = '#07050d'; g.fillRect(0, 0, 32, 64);
@@ -120,6 +134,35 @@ export function makeSprite(name: string): THREE.Texture {
     g.fillStyle = '#0a0612'; g.fillRect(14, 7, 36, 10);
     g.fillStyle = '#ffcf6b'; g.font = 'bold 9px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('BUY CHROME', 32, 12);
+    return PX(new THREE.CanvasTexture(c));
+  }
+  if (kind === 'fish') {
+    const [c, g] = canvas(32, 32);
+    const cols = ['#ffcf6b', '#6bf3ff', '#ff6bd9'];
+    for (let i = 0; i < 7; i++) {
+      const x = 3 + (i * 11) % 24, y = 4 + (i * 7) % 24;
+      g.fillStyle = cols[i % 3];
+      g.fillRect(x, y, 5, 3); g.fillRect(x + 5, y - 1, 2, 5);
+      g.fillStyle = '#000'; g.fillRect(x + 1, y + 1, 1, 1);
+    }
+    return PX(new THREE.CanvasTexture(c));
+  }
+  if (kind === 'whale') {
+    const [c, g] = canvas(64, 24);
+    g.fillStyle = '#1d4a66'; g.beginPath(); g.ellipse(28, 12, 24, 8, 0, 0, Math.PI * 2); g.fill();
+    g.fillRect(48, 6, 8, 4); g.fillRect(48, 14, 8, 4);
+    g.fillStyle = '#2e6f8e'; g.fillRect(10, 13, 30, 3);
+    g.fillStyle = '#9ff'; g.fillRect(10, 9, 2, 2);
+    for (let x = 14; x < 40; x += 6) { g.fillStyle = '#6bf3ff'; g.fillRect(x, 6, 2, 1); }
+    return PX(new THREE.CanvasTexture(c));
+  }
+  if (kind === 'kelp') {
+    const [c, g] = canvas(16, 64);
+    for (let y = 0; y < 64; y++) {
+      const x = 7 + Math.round(Math.sin(y / 6) * 3);
+      g.fillStyle = y % 9 === 0 ? '#7dff9a' : '#1f8a5a'; g.fillRect(x, y, 3, 1);
+      if (y % 7 === 3) { g.fillStyle = '#2fbf6a'; g.fillRect(x + (y % 14 ? 3 : -3), y, 3, 2); }
+    }
     return PX(new THREE.CanvasTexture(c));
   }
   if (kind === 'loot') {
@@ -257,7 +300,41 @@ export function makeRider(): THREE.Group {
   return root;
 }
 
+/** Underwater hoverbike: same conventions as bikes (faces -Z, paint/glow materials, rider_mount). */
+export function makeShip(style: string): THREE.Group {
+  const starter = style !== 'ship:cruiser';
+  const root = new THREE.Group();
+  const paint = mat('paint', starter ? 0xb08a6a : 0x333344, { metalness: starter ? 0.2 : 0.7, roughness: starter ? 0.8 : 0.3 });
+  const glow = mat('glow', 0x19e6ff, { emissive: 0x19e6ff, emissiveIntensity: starter ? 1.4 : 2.5 });
+  const chrome = mat('chrome', starter ? 0x6d6a66 : 0xd6dbe6, { metalness: 0.9, roughness: starter ? 0.6 : 0.15 });
+  const dark = mat('dark', 0x121018, { roughness: 0.9, metalness: 0.1 });
+  const light = mat('headlight', 0xffffff, { emissive: 0xfff3c4, emissiveIntensity: 3 });
+
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.38, 2.2), paint); hull.position.set(0, 0.75, 0); root.add(hull);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.0, 6), paint); nose.rotation.x = -Math.PI / 2; nose.position.set(0, 0.75, -1.55); root.add(nose);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.57, 0.05, 1.8), glow); stripe.position.set(0, 0.95, 0); root.add(stripe);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.12, 0.6), dark); seat.position.set(0, 0.98, 0.25); root.add(seat);
+  for (const side of [-1, 1]) {
+    // jet pontoons with glowing intake rings
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 1.9, 8), chrome);
+    pod.rotation.x = Math.PI / 2; pod.position.set(side * 0.62, 0.55, 0.1); root.add(pod);
+    const intake = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.05, 4, 12), glow);
+    intake.position.set(side * 0.62, 0.55, -0.85); root.add(intake);
+    const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 8), glow);
+    jet.rotation.x = Math.PI / 2; jet.position.set(side * 0.62, 0.55, 1.07); root.add(jet);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 0.6), paint);
+    fin.position.set(side * 0.62, 0.95, 0.85); fin.rotation.z = side * 0.4; root.add(fin);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 4), chrome);
+    bar.position.set(side * 0.22, 1.3, -0.7); bar.rotation.z = side * 0.35; root.add(bar);
+  }
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 4), light); head.position.set(0, 0.8, -2.0); root.add(head);
+  const under = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 2.0), glow); under.position.set(0, 0.54, 0); root.add(under);
+  const mount = new THREE.Object3D(); mount.name = 'rider_mount'; mount.position.set(0, 1.0, 0.2); root.add(mount);
+  return root;
+}
+
 export function makeModel(name: string): THREE.Object3D {
+  if (name.startsWith('ship:')) return makeShip(name);
   if (name.startsWith('bike:')) return makeBike(name);
   if (name.startsWith('rider:')) return makeRider();
   return new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat('missing', 0xff00ff));

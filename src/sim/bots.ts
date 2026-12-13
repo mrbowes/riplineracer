@@ -18,6 +18,7 @@ export class BotBrain {
   private rng: Rng;
   private targetLane: number;
   private laneTimer = 0;
+  private targetHeight = 0;
   private plan: 'none' | 'swing' | 'clothesline' = 'none';
   private planSide: -1 | 1 = 1;
   private planTime = 0;
@@ -52,25 +53,46 @@ export class BotBrain {
     if (this.laneTimer <= 0) {
       this.laneTimer = this.rng.range(2, 5);
       this.targetLane = clamp(this.p.laneBias + this.rng.range(-5, 5), -hw + 3, hw - 3);
-    }
-    let lane = this.targetLane;
-    for (const p of tr.pillars) {
-      const ahead = wrapDelta(b.s, p.s, L);
-      if (ahead < 0 || ahead > 25 + speed * 0.9) continue;
-      if (Math.abs(p.d - lane) < p.radius + 3.5) {
-        lane = p.d + (p.d > 0 ? -(p.radius + 5) : p.radius + 5);
-        lane = clamp(lane, -hw + 2.5, hw - 2.5);
-      }
+      this.targetHeight = this.rng.range(-hw * 0.6, hw * 0.6);
     }
     // don't hug the outside of curves
     const k = tr.curvatureAt(b.s + speed * 0.5);
-    lane = clamp(lane + Math.sign(k) * Math.min(4, Math.abs(k) * 300), -hw + 2.5, hw - 2.5);
+    const edge = (w.mode === 'fly' ? tr.radiusAt(b.s + speed * 0.6) - 3 : hw - 2.5);
+    let lane = clamp(this.targetLane + Math.sign(k) * Math.min(4, Math.abs(k) * 300), -edge, edge);
+    // dodge columns ahead: pick the clear lane closest to where we want to be
+    const ahead = tr.pillars.filter((p) => {
+      const a = wrapDelta(b.s, p.s, L);
+      return a > -2 && a < 25 + speed * 1.1;
+    });
+    if (ahead.some((p) => Math.abs(p.d - lane) < p.radius + 3.5)) {
+      let bestLane = lane, bestCost = Infinity;
+      for (let c = -edge; c <= edge + 1e-6; c += 1) {
+        if (ahead.some((p) => Math.abs(p.d - c) < p.radius + 3.5)) continue;
+        const cost = Math.abs(c - lane) + Math.abs(c - b.d) * 0.5;
+        if (cost < bestCost) { bestCost = cost; bestLane = c; }
+      }
+      lane = bestLane;
+    }
 
+    // flight: keep the chosen (lane, height) inside the tube, which can narrow
+    let th = this.targetHeight;
+    if (w.mode === 'fly') {
+      const rad = tr.radiusAt(b.s + speed * 0.6) - 3;
+      // keep the lane (it dodges columns); give up height first
+      lane = clamp(lane, -rad, rad);
+      const hMax = Math.sqrt(Math.max(0, rad * rad - lane * lane));
+      th = clamp(th, -hMax, hMax);
+    }
     const look = 20 + speed * 0.45;
     const want = Math.atan2(lane - b.d, look);
     const err = wrapAngle(want - b.heading);
     const noise = (1 - this.p.precision) * (this.rng.next() - 0.5) * 0.6;
     inp.steer = clamp(err * 3 + noise, -1, 1);
+
+    if (w.mode === 'fly') {
+      const wantPitch = Math.atan2(th - b.h, look);
+      inp.pitch = clamp((wantPitch - b.pitch) * 3, -1, 1);
+    }
     inp.throttle = 1;
     // boost on straights when the tank is healthy
     const curveAhead = Math.max(Math.abs(tr.curvatureAt(b.s + 40)), Math.abs(tr.curvatureAt(b.s + 90)));
@@ -93,7 +115,7 @@ export class BotBrain {
         }
       });
       // clothesline a rival right behind us
-      if (this.plan === 'none' && this.rng.next() < this.p.aggression * dt * 0.8) {
+      if (this.plan === 'none' && this.rng.next() < this.p.aggression * dt * (w.mode === 'fly' ? 0.25 : 0.8)) {
         const rival = w.bikes.find((o) => {
           if (o === b || o.state !== 'racing') return false;
           const behind = wrapDelta(o.s, b.s, L);
@@ -111,13 +133,15 @@ export class BotBrain {
       let keep = true;
       if (this.plan === 'swing') {
         if (r.phase === 'attached') {
-          const aligned = Math.abs(wrapAngle(Math.atan2(b.vd, b.vs))) < 0.22;
-          if ((r.swept > 1.3 && aligned) || this.planTime > 2.6) keep = false;
+          const fly = w.mode === 'fly';
+          const aligned = Math.abs(wrapAngle(Math.atan2(b.vd, b.vs))) < (fly ? 0.35 : 0.22);
+          if ((r.swept > (fly ? 1.0 : 1.3) && aligned) || this.planTime > (fly ? 1.6 : 2.6)) keep = false;
         } else if (r.phase !== 'flying' && this.planTime > 0.1) keep = false;
       } else {
-        if (this.planTime > 1.4 || (r.phase !== 'flying' && r.phase !== 'attached' && this.planTime > 0.1)) keep = false;
+        if (this.planTime > (w.mode === 'fly' ? 0.8 : 1.4) || (r.phase !== 'flying' && r.phase !== 'attached' && this.planTime > 0.1)) keep = false;
         // let go before the line yanks us into the wall
-        if (r.phase === 'attached' && r.anchor?.kind === 'wall' && Math.abs(b.d) > hw - 5) keep = false;
+        const edge = w.mode === 'fly' ? Math.hypot(b.d, b.h) > tr.radiusAt(b.s) - 4 : Math.abs(b.d) > hw - 5;
+        if (r.phase === 'attached' && r.anchor?.kind === 'wall' && edge) keep = false;
       }
       if (keep) inp[hold] = true;
       else this.plan = 'none';

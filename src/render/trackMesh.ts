@@ -12,6 +12,7 @@ const TEX_LEN = 14;       // meters of road per texture repeat
 const GROUND_Y = -60;
 
 export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
+  if (track.tunnel) return buildTunnelMesh(track, assets);
   const group = new THREE.Group();
   const hw = track.halfWidth;
   const L = track.length;
@@ -188,6 +189,116 @@ export function placeOnTrack(obj: THREE.Object3D, track: Track, s: number, d: nu
     new THREE.Vector3(-f.tan.x, -f.tan.y, -f.tan.z),
   );
   obj.quaternion.setFromRotationMatrix(m);
+}
+
+// ====================================================================== tunnel
+const RING_SEGS = 28;
+
+/** Glass tube with glowing ribs, columns, a start gate and seafloor supports. */
+function buildTunnelMesh(track: Track, assets: Assets): THREE.Group {
+  const group = new THREE.Group();
+  const L = track.length;
+  const n = Math.ceil(L / ROAD_STEP);
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    const s = Math.min(i * ROAD_STEP, L);
+    const f = track.frame(s);
+    const R = track.radiusAt(s);
+    for (let k = 0; k <= RING_SEGS; k++) {
+      const a = (k / RING_SEGS) * Math.PI * 2;
+      const c = Math.cos(a) * R, sn = Math.sin(a) * R;
+      pos.push(f.pos.x + f.right.x * c + f.up.x * sn, f.pos.y + f.right.y * c + f.up.y * sn, f.pos.z + f.right.z * c + f.up.z * sn);
+      uv.push(k / RING_SEGS, s / TEX_LEN);
+    }
+    if (i > 0) {
+      const a0 = (i - 1) * (RING_SEGS + 1), a1 = i * (RING_SEGS + 1);
+      for (let k = 0; k < RING_SEGS; k++) idx.push(a0 + k, a1 + k, a0 + k + 1, a0 + k + 1, a1 + k, a1 + k + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const tex = assets.texture('texture.tunnel');
+  const glass = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 1.0,
+    transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: 0.2, metalness: 0.1,
+  }));
+  glass.renderOrder = 2;
+  group.add(glass);
+
+  // glowing ribs every 16m (alternating colors), instanced
+  const ribGeo = new THREE.TorusGeometry(1, 0.014, 4, RING_SEGS);
+  const ribs: { s: number; color: number }[] = [];
+  for (let s = 0, k = 0; s < L; s += 16, k++) ribs.push({ s, color: k % 4 === 0 ? 0xff2bd6 : 0x2bf0ff });
+  const ribMesh = new THREE.InstancedMesh(ribGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), ribs.length);
+  const m = new THREE.Matrix4(), col = new THREE.Color();
+  ribs.forEach((r, i) => {
+    const f = track.frame(r.s);
+    const R = track.radiusAt(r.s);
+    m.makeBasis(
+      new THREE.Vector3(f.right.x, f.right.y, f.right.z).multiplyScalar(R),
+      new THREE.Vector3(f.up.x, f.up.y, f.up.z).multiplyScalar(R),
+      new THREE.Vector3(-f.tan.x, -f.tan.y, -f.tan.z).multiplyScalar(R),
+    );
+    m.setPosition(f.pos.x, f.pos.y, f.pos.z);
+    ribMesh.setMatrixAt(i, m);
+    ribMesh.setColorAt(i, col.setHex(r.color).multiplyScalar(2));
+  });
+  group.add(ribMesh);
+
+  // columns: floor to ceiling ripline anchors
+  const pillarTex = assets.texture('texture.pillar');
+  const ringMat = new THREE.MeshStandardMaterial({ color: 0xffb02b, emissive: 0xffb02b, emissiveIntensity: 2.2 });
+  for (const p of track.pillars) {
+    const R = track.radiusAt(p.s);
+    const half = Math.sqrt(Math.max(1, R * R - p.d * p.d));
+    const pg = new THREE.Group();
+    const t = pillarTex.clone(); t.repeat.set(2, (half * 2) / 6); t.needsUpdate = true;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(p.radius, p.radius, half * 2, 8),
+      new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.8, roughness: 0.6, metalness: 0.5 }));
+    body.position.y = half;
+    pg.add(body);
+    for (const y of [1, half, half * 2 - 1]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(p.radius + 0.15, 0.12, 4, 12), ringMat);
+      ring.rotation.x = Math.PI / 2; ring.position.y = y; pg.add(ring);
+    }
+    placeOnTrack(pg, track, p.s, p.d, -half);
+    group.add(pg);
+  }
+
+  // start / finish gate
+  {
+    const f0 = new THREE.Group();
+    const R = track.radiusAt(0);
+    const gate = new THREE.Mesh(new THREE.TorusGeometry(R + 0.6, 0.7, 6, 32), new THREE.MeshStandardMaterial({ color: 0x221a33, metalness: 0.7, roughness: 0.3 }));
+    const glowRing = new THREE.Mesh(new THREE.TorusGeometry(R + 0.2, 0.18, 4, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffcf2b).multiplyScalar(2) }));
+    f0.add(gate, glowRing);
+    const banner = makeLabel('ABYSS  RUN', '#6bf3ff', '#12051c');
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 2), new THREE.MeshBasicMaterial({ map: banner, side: THREE.DoubleSide }));
+    sign.position.y = R + 2.5; f0.add(sign);
+    placeOnTrack(f0, track, 0, 0, 0);
+    group.add(f0);
+  }
+
+  // supports down to the seafloor
+  const supportMat = new THREE.MeshStandardMaterial({ color: 0x12303a, roughness: 0.8, metalness: 0.3 });
+  const supportGlow = new THREE.MeshStandardMaterial({ color: 0x2bf0ff, emissive: 0x2bf0ff, emissiveIntensity: 1.5 });
+  for (let s = 20; s < L; s += 60) {
+    if (track.featureAt(s)) continue;
+    const f = track.frame(s);
+    if (f.up.y < 0.9) continue;
+    const top = f.pos.y - track.radiusAt(s);
+    const h = top - GROUND_Y;
+    if (h <= 2) continue;
+    const col2 = new THREE.Mesh(new THREE.BoxGeometry(2.2, h, 2.2), supportMat);
+    col2.position.set(f.pos.x, GROUND_Y + h / 2, f.pos.z);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.4, 2.3), supportGlow);
+    band.position.set(f.pos.x, top - 2, f.pos.z);
+    group.add(col2, band);
+  }
+  return group;
 }
 
 export { GROUND_Y };

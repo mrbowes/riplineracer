@@ -7,7 +7,7 @@ import { Bike, Loot } from '../sim/types';
 import { Assets, tintBike } from './assets';
 import { makeLabel } from './placeholders';
 
-export interface Pose { s: number; d: number; h: number; heading: number }
+export interface Pose { s: number; d: number; h: number; heading: number; pitch?: number }
 
 const _m = new THREE.Matrix4();
 const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
@@ -45,9 +45,12 @@ export class BikeView {
   readonly worldUp = new THREE.Vector3(0, 1, 0);
   readonly worldVelDir = new THREE.Vector3(0, 0, -1);
 
-  constructor(private scene: THREE.Scene, assets: Assets, bike: Bike, isLocal: boolean) {
+  private flying: boolean;
+
+  constructor(private scene: THREE.Scene, assets: Assets, bike: Bike, isLocal: boolean, flying = false) {
     this.color = bike.color;
-    const bikeId = isLocal ? 'bike.starter' : 'bike.cruiser';
+    this.flying = flying;
+    const bikeId = flying ? (isLocal ? 'ship.starter' : 'ship.cruiser') : (isLocal ? 'bike.starter' : 'bike.cruiser');
     this.model = assets.model(bikeId);
     tintBike(this.model, isLocal ? { glow: bike.color } : { paint: new THREE.Color(bike.color).multiplyScalar(0.35).getHex(), glow: bike.color });
     const rider = assets.model('rider.base');
@@ -123,18 +126,20 @@ export class BikeView {
     this.worldFwd.copy(basis.fwd);
     this.worldUp.copy(basis.up);
     const fr = track.frame(pose.s);
-    const vh = Math.atan2(b.vd, b.vs);
+    const vz = this.flying ? b.vh : 0;
     this.worldVelDir.set(
-      fr.tan.x * Math.cos(vh) + fr.right.x * Math.sin(vh),
-      fr.tan.y * Math.cos(vh) + fr.right.y * Math.sin(vh),
-      fr.tan.z * Math.cos(vh) + fr.right.z * Math.sin(vh),
+      fr.tan.x * b.vs + fr.right.x * b.vd + fr.up.x * vz,
+      fr.tan.y * b.vs + fr.right.y * b.vd + fr.up.y * vz,
+      fr.tan.z * b.vs + fr.right.z * b.vd + fr.up.z * vz,
     );
+    if (this.worldVelDir.lengthSq() < 1e-6) this.worldVelDir.copy(basis.fwd);
+    this.worldVelDir.normalize();
 
     // lean into turns, pitch with vertical speed, swing lean when tethered
     let leanAmt = -b.steerVisual * 0.5;
     if (b.rip.phase === 'attached') leanAmt = -b.rip.side * 0.6;
     this.lean.rotation.z += (leanAmt - this.lean.rotation.z) * Math.min(1, dt * 10);
-    this.lean.rotation.x = b.grounded ? 0 : Math.max(-0.4, Math.min(0.4, b.vh * 0.02));
+    this.lean.rotation.x = this.flying ? (pose.pitch ?? b.pitch) : b.grounded ? 0 : Math.max(-0.4, Math.min(0.4, b.vh * 0.02));
     this.lean.position.y = Math.abs(Math.sin(this.lean.rotation.z)) * -0.1;
 
     for (const w of this.wheels) w.rotation.x -= (speed / 0.45) * dt;
@@ -146,7 +151,7 @@ export class BikeView {
     this.model.visible = b.invulnTimer > 0 ? Math.floor(time * 16) % 2 === 0 : true;
 
     // shadow on the surface
-    const ground = track.groundAt(pose.s);
+    const ground = this.flying ? null : track.groundAt(pose.s);
     this.shadow.visible = ground !== null;
     if (ground !== null) {
       const sp = track.worldPoint(pose.s, pose.d, ground + 0.06);
@@ -222,7 +227,8 @@ export class LootView {
     if (this.kind !== this.loot.kind) this.setKind(this.assets);
     this.group.visible = this.loot.active;
     if (!this.loot.active) return;
-    const p = track.worldPoint(this.loot.s, this.loot.d, 1.4 + Math.sin(time * 3 + this.loot.id) * 0.25);
+    const base = track.tunnel ? this.loot.h : 1.4;
+    const p = track.worldPoint(this.loot.s, this.loot.d, base + Math.sin(time * 3 + this.loot.id) * 0.25);
     this.group.position.set(p.x, p.y, p.z);
     this.crystal.rotation.y = time * 2.5;
     this.crystal.rotation.x = time * 1.3;

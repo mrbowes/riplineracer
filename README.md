@@ -38,6 +38,18 @@ Open the site on your phone and hold it sideways. When you tap **DROP IN**, the 
 - **Full screen:** in Safari, use Share → *Add to Home Screen* to play without the browser bar.
 - **Upgrades:** tap a card to pick it. Tap the leaderboard to switch boards.
 
+## Flight mode (underwater tunnel)
+
+Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike through *Abyss Run*, a glass tube winding through a sunken city. The track has a vertical loop, a narrow squeeze, and columns to swing around.
+
+- **Movement:** you can steer up and down as well as left and right. Thrust is automatic.
+  - **Keyboard:** W / S climb and dive, A / D steer, Space air-brakes.
+  - **Gamepad:** the left stick does both.
+  - **Phone:** pull the top edge of the phone toward you to climb, push it away to dive.
+  - **Flip it:** "PITCH" in the pause menu reverses the direction (flight-sim style).
+- **Ripline:** lines work in 3D. Columns run floor to ceiling, and wall lines hit the tube wall in the direction you're pointing. A connected line hurts anyone who flies within about 1.8 m of it, so fly around it.
+- **Same rules:** laps, scoring, boost, loot and upgrades all work as in bike mode.
+
 ## How it plays
 
 - **Ripline:** Hold Q or E to fire a line at the best anchor on that side: a pillar first, otherwise the wall. Let go of the key to release it.
@@ -61,6 +73,7 @@ Open the site on your phone and hold it sideways. When you tap **DROP IN**, the 
 | `?bikeAnchors=1` | Lets you ripline other riders (tether them; they can cut the line by jumping) |
 | `?bots=12` | Number of AI riders |
 | `?raceMinutes=5` | Shorter race window, to test race end and reset |
+| `?mode=fly` | Flight mode (underwater tunnel) |
 | `?env=underwater` / `?env=alien` | Preview the other environment palettes |
 | `?pixel=1` | Full resolution (default `0.5` gives the chunky retro look) |
 | `?bloom=0` | Turns off glow (faster on weak GPUs) |
@@ -75,6 +88,7 @@ src/
     config.ts   ALL gameplay tunables (speeds, damage, cooldowns, scoring)
     track.ts    track builder: pieces -> (s, d, h) track space
     world.ts    physics, ripline, combat, laps, scoring, loot
+    flyWorld.ts flight mode: same rules, in a tube (3D lines, tube walls)
     bots.ts     AI riders (they produce the same inputs a human does)
     upgrades.ts roguelite upgrade cards
   render/     three.js: track mesh, environments, bikes, camera, effects

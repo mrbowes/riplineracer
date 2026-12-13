@@ -18,13 +18,14 @@ export interface WorldOptions {
 
 const newRip = (): RiplineState => ({
   phase: 'ready', side: 1, anchor: null, flightTime: 0, flightDuration: 0, ropeLen: 0, targetLen: 0,
-  attachTime: 0, swept: 0, lastAngle: 0, cooldown: 0, cooldownMax: 1, hitVictims: new Map(),
+  attachTime: 0, swept: 0, lastDir: [1, 0, 0], cooldown: 0, cooldownMax: 1, hitVictims: new Map(),
   prevAnchorS: 0, prevAnchorD: 0,
 });
 
 export class World {
   readonly track: Track;
   readonly rng: Rng;
+  readonly mode: 'drive' | 'fly' = 'drive';
   readonly bikes: Bike[] = [];
   readonly loot: Loot[] = [];
   readonly events: GameEvent[] = [];
@@ -32,7 +33,7 @@ export class World {
   time = 0;
   raceDuration: number;
   raceElapsed: number;
-  private nextId = 1;
+  protected nextId = 1;
 
   constructor(track: Track, opts: WorldOptions = {}) {
     this.track = track;
@@ -41,7 +42,7 @@ export class World {
     this.raceDuration = opts.raceDuration ?? CONFIG.race.durationMinutes * 60;
     this.raceElapsed = opts.raceElapsed ?? 0;
     for (let i = 0; i < CONFIG.loot.count; i++) {
-      const l: Loot = { id: i, s: 0, d: 0, kind: 'speed', active: false, respawnAt: 0 };
+      const l: Loot = { id: i, s: 0, d: 0, h: 0, kind: 'speed', active: false, respawnAt: 0 };
       this.placeLoot(l);
       this.loot.push(l);
     }
@@ -57,7 +58,7 @@ export class World {
     const stats = computeStats(upgrades);
     const b: Bike = {
       id: this.nextId++, name, isBot, color,
-      s, d, h: 0, vs: 0, vd: 0, vh: 0, heading: 0, grounded: true, prevS: s, prevD: d,
+      s, d, h: 0, vs: 0, vd: 0, vh: 0, heading: 0, pitch: 0, grounded: true, prevS: s, prevD: d,
       state: 'racing', health: stats.maxHealth, upgrades, stats, rip: newRip(),
       respawnTimer: 0, invulnTimer: CONFIG.combat.invulnTime, fallTimer: 0, boostTimer: 0, boostTank: 1, boosting: false, boostRecharge: 0, regenTimer: 0, regenRate: 0,
       laps: 0, lapStartTime: this.time, lastLapTime: 0, bestLap: 0, passedHalf: false,
@@ -80,11 +81,18 @@ export class World {
   }
 
   /** Strip-space position of an anchor, or null if it no longer exists. */
-  anchorPos(a: Anchor): { s: number; d: number } | null {
+  /** h is only set when the anchor has a height that matters (flight mode). */
+  anchorPos(a: Anchor): { s: number; d: number; h?: number } | null {
     if (a.kind === 'pillar') { const p = this.track.pillars[a.index]; return p ? { s: p.s, d: p.d } : null; }
-    if (a.kind === 'wall') return { s: a.s, d: a.d };
+    if (a.kind === 'wall') return { s: a.s, d: a.d, h: a.h };
     const t = this.bike(a.id);
-    return t && t.state === 'racing' ? { s: t.s, d: t.d } : null;
+    if (!t || t.state !== 'racing') return null;
+    return this.mode === 'fly' ? { s: t.s, d: t.d, h: t.h } : { s: t.s, d: t.d };
+  }
+
+  /** Vector from anchor to rider in track space (z = 0 for anchors without height). */
+  protected ripDelta(b: Bike, ap: { s: number; d: number; h?: number }): [number, number, number] {
+    return [wrapDelta(ap.s, b.s, this.track.length), b.d - ap.d, ap.h === undefined ? 0 : b.h - ap.h];
   }
 
   // ======================================================================
@@ -134,7 +142,7 @@ export class World {
   }
 
   // ---------------------------------------------------------------- timers
-  private timers(b: Bike, dt: number) {
+  protected timers(b: Bike, dt: number) {
     b.invulnTimer = Math.max(0, b.invulnTimer - dt);
     b.boostTimer = Math.max(0, b.boostTimer - dt);
     if (b.regenTimer > 0) {
@@ -150,7 +158,7 @@ export class World {
   }
 
   // ---------------------------------------------------------------- upgrades
-  private handleOffer(b: Bike, input: InputState) {
+  protected handleOffer(b: Bike, input: InputState) {
     if (!b.offer || input.pick < 1 || input.pick > b.offer.choices.length) return;
     const id = b.offer.choices[input.pick - 1];
     b.offer = null;
@@ -174,11 +182,9 @@ export class World {
   }
 
   // ---------------------------------------------------------------- driving
-  private drive(b: Bike, input: InputState, dt: number) {
-    const C = CONFIG, st = b.stats;
-    const speed = Math.hypot(b.vs, b.vd);
-    // shift boost: drains while held, refills after a short delay
-    const B = C.boost;
+  /** Shift boost: drains while held, refills after a short delay. */
+  protected updateBoost(b: Bike, input: InputState, dt: number) {
+    const B = CONFIG.boost;
     const canStart = b.boosting || b.boostTank >= B.minToStart;
     b.boosting = input.boost && canStart && b.boostTank > 0;
     if (b.boosting) {
@@ -189,6 +195,13 @@ export class World {
     } else {
       b.boostTank = Math.min(1, b.boostTank + dt / B.rechargeTime);
     }
+  }
+
+  protected drive(b: Bike, input: InputState, dt: number) {
+    const C = CONFIG, st = b.stats;
+    const speed = Math.hypot(b.vs, b.vd);
+    const B = C.boost;
+    this.updateBoost(b, input, dt);
     const boosting = b.boostTimer > 0;
     const top = st.topSpeed * (boosting ? C.loot.speedBoostMult : 1) * (b.boosting ? B.topSpeedMult : 1);
     const attached = b.rip.phase === 'attached';
@@ -238,7 +251,7 @@ export class World {
   }
 
   // ---------------------------------------------------------------- vertical / hazards
-  private vertical(b: Bike, input: InputState, dt: number) {
+  protected vertical(b: Bike, input: InputState, dt: number) {
     const C = CONFIG, tr = this.track;
     const groundPrev = tr.groundAt(b.prevS);
     const ground = tr.groundAt(b.s);
@@ -279,7 +292,7 @@ export class World {
     }
   }
 
-  private startFall(b: Bike) {
+  protected startFall(b: Bike) {
     if (b.state !== 'racing') return;
     b.state = 'falling';
     b.fallTimer = CONFIG.physics.fallTime;
@@ -287,7 +300,7 @@ export class World {
   }
 
   // ---------------------------------------------------------------- collisions
-  private collideWalls(b: Bike) {
+  protected collideWalls(b: Bike) {
     const C = CONFIG;
     const lim = this.track.halfWidth - C.physics.bikeRadius;
     if (b.d > lim || b.d < -lim) {
@@ -303,7 +316,7 @@ export class World {
     }
   }
 
-  private collidePillars(b: Bike) {
+  protected collidePillars(b: Bike) {
     const C = CONFIG, L = this.track.length;
     for (const p of this.track.pillars) {
       const dx = wrapDelta(p.s, b.s, L);
@@ -324,7 +337,7 @@ export class World {
     }
   }
 
-  private collideBikes() {
+  protected collideBikes() {
     const C = CONFIG, L = this.track.length, R = C.physics.bikeRadius;
     const live = this.bikes.filter((b) => b.state === 'racing');
     for (let i = 0; i < live.length; i++) {
@@ -368,7 +381,7 @@ export class World {
     if (v.health <= 0) this.wreck(v, cause);
   }
 
-  private wreck(v: Bike, cause: DamageCause | 'fell') {
+  protected wreck(v: Bike, cause: DamageCause | 'fell') {
     const C = CONFIG;
     const la = v.lastAttacker;
     const killer = la && this.time - la.time <= C.combat.attackerCreditWindow ? this.bike(la.id) : undefined;
@@ -401,12 +414,12 @@ export class World {
     this.events.push({ type: 'wrecked', victim: v.id, killer: killer?.id ?? null, cause, points });
   }
 
-  private respawn(b: Bike) {
+  protected respawn(b: Bike) {
     const tr = this.track;
     if (b.s + 10 >= tr.length && b.passedHalf) { this.completeLap(b); b.passedHalf = false; }
     b.s = tr.safeS(b.s + 10);
     b.d = 0; b.h = tr.groundAt(b.s) ?? 0; b.vh = 0; b.grounded = true;
-    b.heading = 0;
+    b.heading = 0; b.pitch = 0;
     b.vs = b.stats.topSpeed * 0.5; b.vd = 0;
     b.prevS = b.s; b.prevD = b.d;
     b.health = b.stats.maxHealth;
@@ -418,7 +431,7 @@ export class World {
   }
 
   // ---------------------------------------------------------------- laps
-  private checkLap(b: Bike) {
+  protected checkLap(b: Bike) {
     const L = this.track.length;
     if (b.s >= L) {
       b.s -= L; b.prevS -= L;
@@ -431,7 +444,7 @@ export class World {
     if (b.s > L * 0.45 && b.s < L * 0.6) b.passedHalf = true;
   }
 
-  private completeLap(b: Bike) {
+  protected completeLap(b: Bike) {
     const S = CONFIG.scoring;
     const lapTime = this.time - b.lapStartTime;
     b.lapStartTime = this.time;
@@ -454,7 +467,7 @@ export class World {
   }
 
   // ---------------------------------------------------------------- ripline
-  private handleRipInput(b: Bike, input: InputState) {
+  protected handleRipInput(b: Bike, input: InputState) {
     const r = b.rip;
     const leftEdge = input.ripLeft && !b.prevInput.ripLeft;
     const rightEdge = input.ripRight && !b.prevInput.ripRight;
@@ -497,7 +510,12 @@ export class World {
       for (const o of this.bikes) if (o.id !== b.id && o.state === 'racing') consider({ kind: 'bike', id: o.id }, o.s, o.d);
     }
     if (best) return best;
-    // wall ray
+    return this.findWallAnchor(b, side);
+  }
+
+  /** Where a line fired to one side hits the wall (road: side barrier). */
+  protected findWallAnchor(b: Bike, side: -1 | 1): { anchor: Anchor; s: number; d: number; dist: number } | null {
+    const R = CONFIG.ripline, L = this.track.length, range = b.stats.ripRange;
     const a = b.heading + side * R.wallRayAngle;
     const dirx = Math.cos(a), diry = Math.sin(a);
     if (diry * side > 0.05) {
@@ -511,7 +529,7 @@ export class World {
     return null;
   }
 
-  private fireRip(b: Bike, side: -1 | 1) {
+  protected fireRip(b: Bike, side: -1 | 1) {
     const r = b.rip;
     r.side = side;
     const found = this.findAnchor(b, side);
@@ -528,28 +546,28 @@ export class World {
     r.prevAnchorS = found.s; r.prevAnchorD = found.d;
   }
 
-  private attachRip(b: Bike) {
+  protected attachRip(b: Bike) {
     const r = b.rip, R = CONFIG.ripline;
     const ap = r.anchor && this.anchorPos(r.anchor);
     if (!r.anchor || !ap) { this.releaseRip(b, false); return; }
-    const dx = wrapDelta(ap.s, b.s, this.track.length), dy = b.d - ap.d;
-    const dist = Math.hypot(dx, dy);
+    const [dx, dy, dz] = this.ripDelta(b, ap);
+    const dist = Math.hypot(dx, dy, dz);
     if (dist > b.stats.ripRange * 1.15) { this.missRip(b); return; }
     r.phase = 'attached';
     r.attachTime = this.time;
     r.ropeLen = dist;
     r.targetLen =
-      r.anchor.kind === 'pillar' ? Math.min(dist, R.pillarSwingRadius)
+      r.anchor.kind === 'pillar' ? Math.min(dist, this.mode === 'fly' ? CONFIG.fly.pillarSwingRadius : R.pillarSwingRadius)
       : r.anchor.kind === 'bike' ? Math.max(6, dist * R.bikeTetherRadiusFactor)
       : dist; // walls don't reel: they're clotheslines / corner whips
     r.swept = 0;
-    r.lastAngle = Math.atan2(dy, dx);
+    r.lastDir = [dx / (dist || 1), dy / (dist || 1), dz / (dist || 1)];
     r.hitVictims.clear();
     r.prevAnchorS = ap.s; r.prevAnchorD = ap.d;
     this.events.push({ type: 'ripAttach', bike: b.id, anchor: r.anchor });
   }
 
-  private missRip(b: Bike) {
+  protected missRip(b: Bike) {
     const r = b.rip;
     r.phase = 'cooldown'; r.anchor = null;
     r.cooldown = r.cooldownMax = CONFIG.ripline.missCooldown;
@@ -563,9 +581,13 @@ export class World {
     if (r.phase === 'attached' && voluntary && b.state === 'racing') {
       // Release timing: reward a long swing released while pointing down-track.
       const velHeading = Math.atan2(b.vd, b.vs);
-      const align = Math.max(0, Math.cos(velHeading));
+      const fly = this.mode === 'fly';
+      const align = fly
+        ? Math.max(0, b.vs / (Math.hypot(b.vs, b.vd, b.vh) || 1))
+        : Math.max(0, Math.cos(velHeading));
       boost = b.stats.releaseBoost * clamp(r.swept / Math.PI, 0, 1) * align * align;
       b.vs *= 1 + boost; b.vd *= 1 + boost;
+      if (fly) { b.vh *= 1 + boost; b.pitch = Math.atan2(b.vh, Math.hypot(b.vs, b.vd)); }
       b.heading = velHeading;
     }
     const wasFlying = r.phase === 'flying';
@@ -575,8 +597,8 @@ export class World {
     if (!wasFlying) this.events.push(voluntary ? { type: 'ripRelease', bike: b.id, boost } : { type: 'ripSnap', bike: b.id });
   }
 
-  private ripPhysics(b: Bike, dt: number) {
-    const r = b.rip, R = CONFIG.ripline, L = this.track.length;
+  protected ripPhysics(b: Bike, dt: number) {
+    const r = b.rip, R = CONFIG.ripline;
     if (r.phase === 'flying') {
       r.flightTime += dt;
       if (r.flightTime >= r.flightDuration) this.attachRip(b);
@@ -590,8 +612,8 @@ export class World {
       return;
     }
 
-    let dx = wrapDelta(ap.s, b.s, L), dy = b.d - ap.d;
-    let dist = Math.hypot(dx, dy);
+    let [dx, dy, dz] = this.ripDelta(b, ap);
+    let dist = Math.hypot(dx, dy, dz);
     if (dist < 1e-3) return;
     if (dist > b.stats.ripRange * 1.4) { this.releaseRip(b, false); return; }
 
@@ -600,48 +622,51 @@ export class World {
     if (r.ropeLen > r.targetLen) {
       const newLen = Math.max(r.targetLen, r.ropeLen - R.reelSpeed * dt);
       if (dist >= newLen - 0.01) {
-        const nx = dx / dist, ny = dy / dist;
-        const vr = b.vs * nx + b.vd * ny;
-        let tx = b.vs - nx * vr, ty = b.vd - ny * vr;
+        const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+        const vr = b.vs * nx + b.vd * ny + b.vh * nz;
         const gain = r.ropeLen / newLen;
-        tx *= gain; ty *= gain;
-        b.vs = tx + nx * vr; b.vd = ty + ny * vr;
+        b.vs = (b.vs - nx * vr) * gain + nx * vr;
+        b.vd = (b.vd - ny * vr) * gain + ny * vr;
+        b.vh = (b.vh - nz * vr) * gain + nz * vr;
       }
       r.ropeLen = newLen;
     }
 
     const tether = r.anchor.kind === 'bike' ? this.bike(r.anchor.id) : undefined;
     if (dist > r.ropeLen) {
-      const nx = dx / dist, ny = dy / dist;
+      const nx = dx / dist, ny = dy / dist, nz = dz / dist;
       const excess = dist - r.ropeLen;
       if (tether) {
-        // both bikes get pulled toward each other
-        b.s -= nx * excess * 0.5; b.d -= ny * excess * 0.5;
-        tether.s += nx * excess * 0.5; tether.d += ny * excess * 0.5;
-        const rel = (b.vs - tether.vs) * nx + (b.vd - tether.vd) * ny;
+        // both riders get pulled toward each other
+        b.s -= nx * excess * 0.5; b.d -= ny * excess * 0.5; b.h -= nz * excess * 0.5;
+        tether.s += nx * excess * 0.5; tether.d += ny * excess * 0.5; tether.h += nz * excess * 0.5;
+        const rel = (b.vs - tether.vs) * nx + (b.vd - tether.vd) * ny + (b.vh - tether.vh) * nz;
         if (rel > 0) {
-          b.vs -= nx * rel * 0.5; b.vd -= ny * rel * 0.5;
-          tether.vs += nx * rel * 0.5; tether.vd += ny * rel * 0.5;
+          b.vs -= nx * rel * 0.5; b.vd -= ny * rel * 0.5; b.vh -= nz * rel * 0.5;
+          tether.vs += nx * rel * 0.5; tether.vd += ny * rel * 0.5; tether.vh += nz * rel * 0.5;
         }
       } else {
-        b.s -= nx * excess; b.d -= ny * excess;
-        const vr = b.vs * nx + b.vd * ny;
-        if (vr > 0) { b.vs -= nx * vr; b.vd -= ny * vr; }
+        b.s -= nx * excess; b.d -= ny * excess; b.h -= nz * excess;
+        const vr = b.vs * nx + b.vd * ny + b.vh * nz;
+        if (vr > 0) { b.vs -= nx * vr; b.vd -= ny * vr; b.vh -= nz * vr; }
       }
-      dx = wrapDelta(ap.s, b.s, L); dy = b.d - ap.d; dist = Math.hypot(dx, dy);
+      [dx, dy, dz] = this.ripDelta(b, ap);
+      dist = Math.hypot(dx, dy, dz) || 1;
     }
 
-    const sp = Math.hypot(b.vs, b.vd);
+    const sp = Math.hypot(b.vs, b.vd, b.vh);
     const cap = b.stats.topSpeed * R.maxSwingSpeedMult;
-    if (sp > cap) { b.vs *= cap / sp; b.vd *= cap / sp; }
+    if (sp > cap) { b.vs *= cap / sp; b.vd *= cap / sp; b.vh *= cap / sp; }
 
-    const ang = Math.atan2(dy, dx);
-    r.swept += Math.abs(wrapAngle(ang - r.lastAngle));
-    r.lastAngle = ang;
+    // how far around the anchor we've swung (angle between successive directions)
+    const ux = dx / dist, uy = dy / dist, uz = dz / dist;
+    const [lx, ly, lz] = r.lastDir;
+    r.swept += Math.acos(clamp(ux * lx + uy * ly + uz * lz, -1, 1));
+    r.lastDir = [ux, uy, uz];
   }
 
   /** A connected line is a barrier: anyone (except its owner) crossing it low gets hurt. */
-  private checkBarriers() {
+  protected checkBarriers() {
     const R = CONFIG.ripline, L = this.track.length;
     for (const o of this.bikes) {
       const r = o.rip;
@@ -673,21 +698,21 @@ export class World {
   }
 
   // ---------------------------------------------------------------- loot
-  private placeLoot(l: Loot) {
+  protected placeLoot(l: Loot) {
     const tr = this.track;
     for (let tries = 0; tries < 30; tries++) {
       const s = this.rng.range(30, tr.length - 10);
       if (tr.featureAt(s) || tr.featureAt(s + 20) || tr.featureAt(s - 20)) continue;
       const d = this.rng.range(-tr.halfWidth + 3, tr.halfWidth - 3);
       if (tr.pillars.some((p) => Math.abs(wrapDelta(p.s, s, tr.length)) < 8 && Math.abs(p.d - d) < 5)) continue;
-      l.s = s; l.d = d;
+      l.s = s; l.d = d; l.h = 0;
       break;
     }
     l.kind = this.rng.next() < 0.55 ? 'speed' : 'health';
     l.active = true;
   }
 
-  private updateLoot() {
+  protected updateLoot() {
     const C = CONFIG.loot, L = this.track.length;
     for (const l of this.loot) {
       if (!l.active) {
@@ -695,7 +720,7 @@ export class World {
         continue;
       }
       for (const b of this.bikes) {
-        if (b.state !== 'racing' || b.h > 3) continue;
+        if (b.state !== 'racing' || Math.abs(b.h - l.h) > C.pickupRadius + 0.5) continue;
         if (Math.abs(wrapDelta(l.s, b.s, L)) > C.pickupRadius || Math.abs(l.d - b.d) > C.pickupRadius) continue;
         this.collect(b, l.kind);
         l.active = false;
@@ -705,7 +730,7 @@ export class World {
     }
   }
 
-  private collect(b: Bike, kind: LootKind) {
+  protected collect(b: Bike, kind: LootKind) {
     const C = CONFIG.loot;
     if (kind === 'speed') {
       b.boostTimer = C.speedBoostDuration;

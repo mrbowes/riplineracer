@@ -44,6 +44,8 @@ Done:
 - HUD, three leaderboards, results screen and 2-hour race reset
 - Asset manifest with placeholders; synth audio
 
+- Flight mode: underwater tube track, 3D ripline, phone pitch tilt
+
 Next up:
 - Cosmetics shop (bike colors, jackets, helmets) that spends credits
 - Multiplayer: authoritative server running `src/sim` (e.g. Colyseus), client prediction, rooms of up to 50

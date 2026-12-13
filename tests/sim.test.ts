@@ -188,3 +188,45 @@ describe('boost', () => {
     expect(a.boostTank).toBe(1);
   });
 });
+
+describe('flight (underwater tunnel)', () => {
+  it('bots fly laps through the tube without escaping it', async () => {
+    const { FlyWorld } = await import('../src/sim/flyWorld');
+    const def = (await import('../src/content/tracks/abyss-run.json')).default as TrackDef;
+    const t = new Track(def);
+    expect(t.tunnel).toBe(true);
+    expect(t.closureError).toBeLessThan(5);
+    const w = new FlyWorld(t, { seed: 3 });
+    const brains = new Map<number, BotBrain>();
+    for (let i = 0; i < 8; i++) {
+      const b = w.addBike('bot' + i, true, 0xffffff, 5 + i * 4, -6 + i * 1.5);
+      brains.set(b.id, new BotBrain(200 + i));
+    }
+    let maxR = 0, wrecks = 0, attaches = 0;
+    for (let i = 0; i < 60 * 180; i++) {
+      const inputs = new Map<number, InputState>();
+      for (const b of w.bikes) inputs.set(b.id, brains.get(b.id)!.think(w, b, DT));
+      w.step(DT, inputs);
+      for (const b of w.bikes) if (b.state === 'racing') maxR = Math.max(maxR, Math.hypot(b.d, b.h) - t.radiusAt(b.s));
+      for (const e of w.drainEvents()) { if (e.type === 'wrecked') wrecks++; if (e.type === 'ripAttach') attaches++; }
+    }
+    const laps = w.bikes.map((b) => b.laps);
+    console.log('fly 3 min:', { laps, best: w.bikes.map((b) => b.bestLap.toFixed(1)), wrecks, attaches, maxOutside: maxR.toFixed(2) });
+    expect(laps.reduce((a, b) => a + b, 0)).toBeGreaterThan(20);
+    expect(maxR).toBeLessThan(0.01);
+    for (const b of w.bikes) expect(Number.isFinite(b.h)).toBe(true);
+  });
+
+  it('pitch input climbs, and lines hit riders in 3D', async () => {
+    const { FlyWorld } = await import('../src/sim/flyWorld');
+    const def = (await import('../src/content/tracks/abyss-run.json')).default as TrackDef;
+    const w = new FlyWorld(new Track(def), { seed: 1 });
+    const a = w.addBike('a', false, 0, 20, 0);
+    a.vs = 60; a.invulnTimer = 0;
+    for (let i = 0; i < 40; i++) w.step(DT, new Map([[a.id, { ...emptyInput(), throttle: 1, pitch: 1 }]]));
+    expect(a.h).toBeGreaterThan(3);
+    // a wall anchor in flight has a height
+    const found = (w as unknown as { findWallAnchor(b: unknown, s: number): { anchor: { h?: number } } | null }).findWallAnchor(a, 1);
+    expect(found?.anchor.h).toBeDefined();
+  });
+});

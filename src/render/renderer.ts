@@ -52,6 +52,10 @@ export class GameRenderer {
     this.trackGroup = buildTrackMesh(world.track, assets);
     this.scene.add(this.trackGroup);
     this.env = new Environment(this.scene, world.track, assets, opts.environment ?? world.track.def.environment);
+    if (this.env.theme.bloom) {
+      this.bloom.strength = this.env.theme.bloom.strength;
+      this.bloom.threshold = this.env.theme.bloom.threshold;
+    }
     this.setWorld(world);
 
     window.addEventListener('resize', () => this.resize());
@@ -84,8 +88,8 @@ export class GameRenderer {
     const a = b.rip.anchor;
     if (!a) return null;
     const tr = this.world.track;
-    if (a.kind === 'pillar') { const p = tr.pillars[a.index]; const w = tr.worldPoint(p.s, p.d, 1.2); return new THREE.Vector3(w.x, w.y, w.z); }
-    if (a.kind === 'wall') { const w = tr.worldPoint(a.s, a.d, 1.1); return new THREE.Vector3(w.x, w.y, w.z); }
+    if (a.kind === 'pillar') { const p = tr.pillars[a.index]; const w = tr.worldPoint(p.s, p.d, tr.tunnel ? b.h + 0.9 : 1.2); return new THREE.Vector3(w.x, w.y, w.z); }
+    if (a.kind === 'wall') { const w = tr.worldPoint(a.s, a.d, a.h ?? 1.1); return new THREE.Vector3(w.x, w.y, w.z); }
     const v = this.bikes.get(a.id);
     return v ? v.worldPos.clone().addScaledVector(v.worldUp, 1.0) : null;
   };
@@ -124,7 +128,7 @@ export class GameRenderer {
     for (const b of world.bikes) {
       live.add(b.id);
       let view = this.bikes.get(b.id);
-      if (!view) { view = new BikeView(this.scene, this.assets, b, b.id === this.localId); this.bikes.set(b.id, view); }
+      if (!view) { view = new BikeView(this.scene, this.assets, b, b.id === this.localId, world.mode === 'fly'); this.bikes.set(b.id, view); }
       const p = prev.get(b.id);
       const pose: Pose = p
         ? {
@@ -132,8 +136,9 @@ export class GameRenderer {
           d: p.d + (b.d - p.d) * alpha,
           h: p.h + (b.h - p.h) * alpha,
           heading: p.heading + wrapDelta(p.heading, b.heading, Math.PI * 2) * alpha,
+          pitch: (p.pitch ?? b.pitch) + (b.pitch - (p.pitch ?? b.pitch)) * alpha,
         }
-        : { s: b.s, d: b.d, h: b.h, heading: b.heading };
+        : { s: b.s, d: b.d, h: b.h, heading: b.heading, pitch: b.pitch };
       view.update(world, b, pose, dt, time, this.anchorWorld);
     }
     for (const [id, v] of this.bikes) if (!live.has(id)) { v.dispose(); this.bikes.delete(id); }

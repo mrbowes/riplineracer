@@ -25,6 +25,30 @@ async function boot() {
     const mins = Math.ceil(game.world.raceRemaining / 60);
     status.textContent = `Race in progress — ${game.world.bikes.length} riders on track — ${mins} min left`;
   };
+  // ---- mode (bike / fly) ----
+  const fly = params.mode === 'fly';
+  document.body.classList.toggle('fly', fly);
+  document.getElementById(fly ? 'mode-fly' : 'mode-drive')!.classList.add('active');
+  // keep other URL options when switching modes
+  const q = new URLSearchParams(location.search);
+  q.delete('mode');
+  const rest = q.toString();
+  (document.getElementById('mode-drive') as HTMLAnchorElement).href = '?' + rest;
+  (document.getElementById('mode-fly') as HTMLAnchorElement).href = '?mode=fly' + (rest ? '&' + rest : '');
+
+  // flight pitch direction (saved)
+  const pitchBtn = document.getElementById('menu-pitch')!;
+  const PITCH_KEY = 'riplineracer.invertPitch';
+  const setPitch = (inv: boolean) => {
+    game.input.invertPitch = inv;
+    pitchBtn.textContent = inv ? 'PITCH: W / PULL BACK = DIVE' : 'PITCH: W / PULL BACK = CLIMB';
+    try { localStorage.setItem(PITCH_KEY, inv ? '1' : '0'); } catch { /* ignore */ }
+  };
+  let savedPitch = '0';
+  try { savedPitch = localStorage.getItem(PITCH_KEY) ?? '0'; } catch { /* ignore */ }
+  setPitch(savedPitch === '1');
+  pitchBtn.addEventListener('click', () => setPitch(!game.input.invertPitch));
+
   // ---- phone controls ----
   const touch = isTouchDevice() ? new TouchControls() : null;
   if (touch) {
