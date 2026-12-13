@@ -628,6 +628,7 @@ export class World {
   /** A connected line is a barrier: anyone (except its owner) crossing it low gets hurt. */
   private checkBarriers() {
     const R = CONFIG.ripline, L = this.track.length;
+    if (!R.barriersEnabled) return;
     for (const o of this.bikes) {
       const r = o.rip;
       if (r.phase !== 'attached' || !r.anchor || o.state !== 'racing') continue;

@@ -25,7 +25,7 @@
 - **Q/E fires to the left/right.** Auto-targeting prefers pillars (and riders, if enabled) in a cone on that side. If there's none, it hits the wall about 50° ahead.
 - **Pillars:** the line reels in to a 9 m swing radius. Use them for slingshots.
 - **Walls:** the line holds its length and doesn't reel. Use walls for clotheslines and corner whips. Let go before the line swings you into the wall.
-- **Barrier:** while connected, anyone except the owner who crosses the line lower than 1.6 m takes 35 + 0.25 × relative speed in damage and loses 55% of their speed. The owner never takes damage from their own line.
+- **Barrier (disabled for now, `barriersEnabled: false`):** while connected, anyone except the owner who crosses the line lower than 1.6 m takes 35 + 0.25 × relative speed in damage and loses 55% of their speed. The owner never takes damage from their own line.
 - **Cooldown:** 2 s after release, 0.6 s after a miss.
 
 ## Feature status

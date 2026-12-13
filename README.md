@@ -28,7 +28,7 @@ npm run build      # production build in dist/
 
 - **Ripline:** Hold Q or E to fire a line at the best anchor on that side: a pillar first, otherwise the wall. Let go of the key to release it.
   - **Speed:** If you latch a pillar from far away, the line reels in and you swing faster around it. Releasing while you're pointed down-track gives you an extra boost ("WHIP!").
-  - **Battle:** While your line is connected, it acts as a barrier. Anyone except you who drives through it takes heavy damage and slows down. Jump to clear enemy lines.
+  - **Battle (currently off):** Connected lines can act as damaging barriers. This is disabled for now; turn it back on with `barriersEnabled` in `src/sim/config.ts`.
   - The line snaps after 4 seconds. After you release it, there's a 2-second cooldown.
 - **Scoring:** You earn points for laps, for damage you deal, for takedowns, and for knocking riders off the track (into the gap, or off the loop when they're too slow). Points stay **at risk** until you finish a lap, which **banks** them.
 - **Clean laps:** Each consecutive lap without getting hit raises your lap-points multiplier by 10%, up to 2×.

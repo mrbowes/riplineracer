@@ -51,6 +51,8 @@ export const CONFIG = {
     coneMax: 2.45,
     preferredAngle: 0.75,
     wallRayAngle: 0.9,       // wall anchors are found along a ray ~50 degrees off heading
+    /** Connected lines act as damaging barriers. Off for now (too many lines on track). */
+    barriersEnabled: false,
     barrierHeight: 1.6,      // jump higher than this to clear a line
     barrierBaseDamage: 35,
     barrierSpeedDamage: 0.25,
