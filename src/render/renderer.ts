@@ -40,7 +40,7 @@ export class GameRenderer {
   localId: number | null = null;
 
   constructor(private container: HTMLElement, private assets: Assets, world: World, private opts: RenderOptions) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     // ACES muddies pastels; the neutral curve keeps them clean
     this.renderer.toneMapping = P.id === 'coastal' ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = P.exposure;
@@ -48,7 +48,7 @@ export class GameRenderer {
     this.renderer.domElement.id = 'game-canvas';
     if (opts.shadows) {
       this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.shadowMap.type = THREE.PCFShadowMap;
     }
     container.appendChild(this.renderer.domElement);
 

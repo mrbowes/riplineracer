@@ -62,6 +62,27 @@ export function readParams(): GameParams {
 
 const STEP = 1 / CONFIG.tickRate;
 
+/** Show runtime errors on screen (once each) so a broken build is obvious, not a frozen screen. */
+const seenErrors = new Set<string>();
+export function reportError(e: unknown) {
+  const msg = e instanceof Error ? `${e.message}\n${(e.stack ?? '').split('\n').slice(1, 4).join('\n')}` : String(e);
+  if (seenErrors.has(msg)) return;
+  seenErrors.add(msg);
+  console.error(e);
+  let box = document.getElementById('error-box');
+  if (!box) {
+    box = document.createElement('pre');
+    box.id = 'error-box';
+    box.title = 'Click to dismiss';
+    box.style.cssText = 'position:fixed;left:8px;bottom:8px;max-width:70vw;z-index:99;background:rgba(0,0,0,0.85);color:#ff8f80;padding:8px 10px;font:12px monospace;white-space:pre-wrap;border:1px solid #ff8f80;cursor:pointer';
+    box.addEventListener('click', () => box!.remove());
+    document.body.appendChild(box);
+  }
+  box.textContent = `Something went wrong (please screenshot this for Claude):\n${[...seenErrors].join('\n---\n')}`;
+}
+window.addEventListener('error', (e) => reportError(e.error ?? e.message));
+window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
+
 export class Game {
   readonly track: Track;
   world!: World;
@@ -175,11 +196,16 @@ export class Game {
   start() {
     this.last = performance.now();
     const loop = (now: number) => {
+      // schedule first, so one bad frame can never freeze the game
+      requestAnimationFrame(loop);
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
-      this.input.pollPad(dt);
-      if (!this.paused) this.frame(dt);
-      requestAnimationFrame(loop);
+      try {
+        this.input.pollPad(dt);
+        if (!this.paused) this.frame(dt);
+      } catch (e) {
+        reportError(e);
+      }
     };
     requestAnimationFrame(loop);
   }
