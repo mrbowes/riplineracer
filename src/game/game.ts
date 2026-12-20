@@ -18,6 +18,7 @@ import { Pose } from '../render/entities';
 import { Hud } from '../ui/hud';
 import { Input } from './input';
 import { AudioManager } from '../audio/audio';
+import type { SoundscapeId } from '../audio/soundscape';
 import { loadProfile, saveProfile, Profile } from './profile';
 import { Rng } from '../shared/math';
 import * as THREE from 'three';
@@ -139,6 +140,7 @@ export class Game {
     this.input.onTab = () => this.hud.cycleBoard();
     this.input.onMute = () => this.audio.toggleMute();
     this.audio = new AudioManager(assets);
+    this.audio.scapeId = params.mode === 'fly' ? 'abyss' : params.mode === 'derby' ? 'derby' : (levelById(params.level).id as SoundscapeId);
   }
 
   get profileName() { return this.profile.name; }
@@ -422,5 +424,8 @@ export class Game {
     this.hud.crosshair(this.world, me, this.aim, this.input.mouse, !this.input.touchActive);
     this.renderer.setAimMarker(this.aim.active && this.aim.preview && me ? this.world.track.worldPoint(this.aim.preview.s, this.aim.preview.d, this.aim.preview.kind === 'bike' ? this.aim.preview.h + 0.8 : this.aim.preview.h) : null, this.aim.preview?.kind === 'bike');
     if (me) this.audio.engine(Math.hypot(me.vs, me.vd), me.stats.topSpeed, me.boostTimer > 0 || me.boosting, me.state === 'racing');
+    const w = this.world;
+    const zoneK = w instanceof ArenaWorld && w.phase === 'fight' ? Math.min(1, (w.zoneStage + (w.zoneShrinking ? 0.5 : 0)) / 4 + (1 - w.alive / w.bikes.length) * 0.4) : 0;
+    this.audio.mood(this.renderer.light.night, zoneK);
   }
 }

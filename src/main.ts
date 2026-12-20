@@ -70,8 +70,12 @@ async function boot() {
     game.input.settings = st;
     if (game.renderer.rig.preset !== st.camera) { game.renderer.rig.preset = st.camera; game.renderer.rig.snap(); }
     game.renderer.rig.speedLines = st.speedLines;
+    game.audio.setMusicVolume(st.musicVolume);
     touch?.applyMode();
   };
+  // start the soundscape on the first click / key / tap (browsers need a gesture)
+  const wake = () => { game.audio.start().catch(() => {}); };
+  for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, wake, { once: true, passive: true });
 
   // ---- phone controls ----
   const touch = isTouchDevice() ? new TouchControls(settings) : null;

@@ -41,6 +41,13 @@
     "audio.sfx.whip":          { "type": "audio",   "path": "audio/whip.ogg",       "placeholder": "synth:whip" },
     "audio.sfx.smash":       { "type": "audio",   "path": "audio/smash.ogg",      "placeholder": "synth:smash" },
     "audio.sfx.crack":       { "type": "audio",   "path": "audio/crack.ogg",      "placeholder": "synth:crack" },
-    "audio.music.race":        { "type": "audio",   "path": "audio/music_race.ogg", "placeholder": "none" }
+    "audio.music.race":        { "type": "audio",   "path": "audio/music_race.ogg", "placeholder": "none" },
+    "audio.music.loop":    { "type": "audio",   "path": "audio/music_loop.ogg", "placeholder": "soundscape:loop" },
+    "audio.music.sf":      { "type": "audio",   "path": "audio/music_sf.ogg", "placeholder": "soundscape:sf" },
+    "audio.music.tokyo":   { "type": "audio",   "path": "audio/music_tokyo.ogg", "placeholder": "soundscape:tokyo" },
+    "audio.music.london":  { "type": "audio",   "path": "audio/music_london.ogg", "placeholder": "soundscape:london" },
+    "audio.music.rio":     { "type": "audio",   "path": "audio/music_rio.ogg", "placeholder": "soundscape:rio" },
+    "audio.music.derby":   { "type": "audio",   "path": "audio/music_derby.ogg", "placeholder": "soundscape:derby" },
+    "audio.music.abyss":   { "type": "audio",   "path": "audio/music_abyss.ogg", "placeholder": "soundscape:abyss" }
   }
 }

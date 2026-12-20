@@ -68,5 +68,6 @@ public/assets/
 
 ### Audio
 - One-shot sound effects: `audio.sfx.rip_fire`, `rip_attach`, `hit`, `pickup`, `lap`, `wreck`, `jump`, `whip`. If a file is missing, a synthesized sound plays instead.
-- `audio.music.race`: loops during the race.
+- `audio.music.<level>`: a looping track for one level. The level ids are `loop`, `sf`, `tokyo`, `london`, `rio`, `derby` and `abyss`. If there's no file, the level plays its generated soundscape (`src/audio/soundscape.ts`).
+- `audio.music.race`: a fallback track used on any level that has no file of its own.
 - The engine sound is synthesized from bike speed. A sample-based engine can come later.

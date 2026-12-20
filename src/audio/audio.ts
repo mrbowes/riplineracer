@@ -2,6 +2,7 @@
 // real file if one is listed in the manifest and present, else a synth sound.
 
 import { Assets } from '../render/assets';
+import { Soundscape, SoundscapeId } from './soundscape';
 
 export class AudioManager {
   private ctx: AudioContext | null = null;
@@ -14,13 +15,24 @@ export class AudioManager {
   private windFilter!: BiquadFilterNode;
   private buffers = new Map<string, AudioBuffer>();
   private music: HTMLAudioElement | null = null;
+  private musicBus!: GainNode;
+  private scape: Soundscape | null = null;
+  private starting: Promise<void> | null = null;
   muted = false;
+  /** 0..1, from Settings */
+  musicVolume = 0.6;
+  /** which level's soundscape to play */
+  scapeId: SoundscapeId = 'loop';
 
   constructor(private assets: Assets) {}
 
-  /** Must be called from a user gesture. */
-  async start() {
-    if (this.ctx) return;
+  /** Must be called from a user gesture. Safe to call repeatedly. */
+  start(): Promise<void> {
+    this.starting ??= this.init();
+    return this.starting;
+  }
+
+  private async init() {
     const ctx = new AudioContext();
     this.ctx = ctx;
     this.master = ctx.createGain();
@@ -56,12 +68,32 @@ export class AudioManager {
         this.buffers.set(id, await ctx.decodeAudioData(buf));
       } catch { /* fall back to synth */ }
     }
-    const musicUrl = this.assets.audioUrl('audio.music.race');
+    // music: a real track for this level (or the generic race track) if one is
+    // in the manifest, otherwise the generated soundscape
+    this.musicBus = ctx.createGain();
+    this.musicBus.gain.value = this.musicVolume;
+    this.musicBus.connect(this.master);
+    const musicUrl = this.assets.audioUrl('audio.music.' + this.scapeId) ?? this.assets.audioUrl('audio.music.race');
     if (musicUrl) {
       this.music = new Audio(musicUrl);
-      this.music.loop = true; this.music.volume = 0.35;
+      this.music.loop = true; this.music.volume = 0.7 * this.musicVolume;
       this.music.play().catch(() => {});
+    } else {
+      this.scape = new Soundscape(ctx, this.musicBus, this.scapeId);
     }
+  }
+
+  setMusicVolume(v: number) {
+    this.musicVolume = v;
+    if (this.musicBus && this.ctx) this.musicBus.gain.setTargetAtTime(v, this.ctx.currentTime, 0.2);
+    if (this.music) this.music.volume = 0.7 * v;
+  }
+
+  /** Mood inputs for the soundscape: night 0..1, intensity 0..1 (derby zone). */
+  mood(night: number, intensity = 0) {
+    if (!this.scape) return;
+    this.scape.setNight(night);
+    this.scape.intensity = intensity;
   }
 
   toggleMute() {

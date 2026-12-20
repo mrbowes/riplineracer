@@ -23,6 +23,8 @@ export interface Settings {
   palette: 'coastal' | 'neon';
   /** Ripline buttons: hold to stay latched, or press once to latch / again to let go */
   ripMode: 'hold' | 'toggle';
+  /** Ambient music / soundscape volume 0..1 */
+  musicVolume: number;
   /** Real-time shadows. auto = on for computers, off for phones */
   shadows: 'auto' | 'on' | 'off';
 }
@@ -41,6 +43,7 @@ export const DEFAULT_SETTINGS: Settings = {
   palette: 'coastal',
   ripMode: 'hold',
   shadows: 'auto',
+  musicVolume: 0.6,
 };
 
 type Show = 'all' | 'fly' | 'touch';
@@ -65,6 +68,7 @@ export const SETTINGS_SCHEMA: SettingDef[] = [
     { value: 'close', label: 'CLOSE' }, { value: 'chase', label: 'CHASE' }, { value: 'high', label: 'HIGH' },
     { value: 'far', label: 'FAR' }, { value: 'sky', label: 'SKY' },
   ], show: 'all' },
+  { key: 'musicVolume', type: 'range', label: 'MUSIC / SOUNDSCAPE VOLUME', min: 0, max: 1, step: 0.05, show: 'all', fmt: (v) => (v <= 0.01 ? 'OFF' : pct(v)) },
   { key: 'speedLines', type: 'toggle', label: 'SPEED LINES', on: 'ON', off: 'OFF', show: 'all' },
   { key: 'shadows', type: 'choice', label: 'SHADOWS (reloads the page)', options: [{ value: 'auto', label: 'AUTO' }, { value: 'on', label: 'ON' }, { value: 'off', label: 'OFF (faster)' }], show: 'all' },
   { key: 'palette', type: 'choice', label: 'COLOR PALETTE (reloads the page)', options: [{ value: 'coastal', label: 'COASTAL PASTEL' }, { value: 'neon', label: 'NEON NIGHT' }], show: 'all' },

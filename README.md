@@ -102,6 +102,21 @@ Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike thr
 - **Credits:** You keep 10% of your banked points as persistent credits, saved in the browser. They're for cosmetics later.
 - **Leaderboards:** Press Tab to switch between total score, best lap, and points per minute. The last two give late joiners something to compete for.
 
+## Soundscapes
+
+Each level has its own ambient soundscape. It's generated live in the browser, so there are no audio files to load, and it starts on your first click, tap or key press.
+
+| Level | Mood |
+|---|---|
+| Coast Loop | Warm major-7th pads, glassy bells, gentle surf |
+| San Francisco | Airy Lydian fog, wind, distant foghorns across the bay |
+| Tokyo | Night city hum, passing traffic, flickering neon buzz, plucked minor-scale notes through a long echo |
+| London | Grey Dorian drone, steady rain with droplets, a far-off tower bell |
+| Rio | Golden-hour pentatonic, soft marimba, rolling surf |
+| Derby | Low tense drone, and a heartbeat that quickens as the zone closes and riders drop |
+
+Pads darken and the reverb gets wetter as night falls. Set the volume under **Settings → Music / soundscape volume** (0 turns it off), or press M to mute all sound. To use a real track instead, add `audio.music.<level>` files (see `docs/ASSETS.md`).
+
 ## Destruction derby
 
 Pick **DERBY** on the start screen to drop into the arena.
