@@ -299,3 +299,11 @@ body.touch #race-tools { grid-column: span 2; min-width: 0; }
 .touch-only-inline { display: none; }
 body.touch .touch-only-inline { display: inline; }
 body.touch .desk-only { display: none; }
+
+/* ---------------- derby ---------------- */
+#derby-banner { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); font-family: var(--head); font-size: 64px; color: #fff; text-shadow: 0 0 18px #ff5a6a, 3px 3px 0 #000; pointer-events: none; text-align: center; white-space: nowrap; }
+#derby-banner small { font-size: 26px; letter-spacing: 2px; }
+body.derby #h-perks, body.derby #hud-br { display: none; }
+#lb li.out { opacity: 0.45; text-decoration: line-through; }
+body.touch #derby-banner { font-size: 40px; }
+body.touch #derby-banner small { font-size: 16px; }

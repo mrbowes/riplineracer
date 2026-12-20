@@ -33,7 +33,7 @@ async function boot() {
   const menu = document.getElementById('menu')!;
   const updateStatus = () => {
     const mins = Math.ceil(game.world.raceRemaining / 60);
-    status.textContent = `${fly ? 'Abyss Run' : game.level.place + ' · ' + game.level.name}: race in progress — ${game.world.bikes.length} riders — ${mins} min left — local time ${fmtHour(game.hour)}`;
+    status.textContent = game.derby ? `Destruction derby — ${game.world.bikes.length} riders, one life each, the zone closes in. Drop in to join the next round.` : `${fly ? 'Abyss Run' : game.level.place + ' · ' + game.level.name}: race in progress — ${game.world.bikes.length} riders — ${mins} min left — local time ${fmtHour(game.hour)}`;
   };
   // ---- level picker (and the hidden flight mode) ----
   const fly = params.mode === 'fly';
@@ -45,11 +45,18 @@ async function boot() {
   const flyLink = document.getElementById('mode-fly') as HTMLAnchorElement;
   for (const lv of LEVELS) {
     const a = document.createElement('a');
-    a.className = 'mode level' + (!fly && lv.id === params.level ? ' active' : '');
+    a.className = 'mode level' + (params.mode === 'drive' && lv.id === params.level ? ' active' : '');
     a.href = '?level=' + lv.id + (rest ? '&' + rest : '');
     const name = lv.id === 'loop' && settings.palette === 'coastal' ? 'Coast Loop' : lv.name;
     const km = (new Track(lv.track).length / 1000).toFixed(1);
     a.innerHTML = `<span class="lv-place">${lv.place}</span><b>${name}</b><small>${km} km${lv.weather === 'rain' ? ' · rain' : ''}${'' }</small><span class="lv-tier">${'●'.repeat(lv.tier)}${'○'.repeat(4 - lv.tier)}</span>`;
+    levelsEl.insertBefore(a, flyLink);
+  }
+  {
+    const a = document.createElement('a');
+    a.className = 'mode level derby-card' + (params.mode === 'derby' ? ' active' : '');
+    a.href = '?mode=derby' + (rest ? '&' + rest : '');
+    a.innerHTML = `<span class="lv-place">Arena</span><b>DERBY</b><small>last rider standing</small><span class="lv-tier">💥</span>`;
     levelsEl.insertBefore(a, flyLink);
   }
   if (fly) flyLink.classList.add('active');

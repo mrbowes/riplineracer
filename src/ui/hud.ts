@@ -1,3 +1,4 @@
+import { ArenaWorld } from '../sim/arenaWorld';
 // DOM heads-up display.
 
 import { World } from '../sim/world';
@@ -105,7 +106,9 @@ export class Hud {
 
   update(w: World, me: Bike | undefined, credits: number) {
     const now = performance.now();
-    $('h-race').textContent = fmtClock(w.raceRemaining);
+    document.body.classList.toggle('derby', w instanceof ArenaWorld);
+    if (w instanceof ArenaWorld) this.derbyUi(w, me);
+    else $('h-race').textContent = fmtClock(w.raceRemaining);
     if (!me) return;
 
     // fast-changing bits every frame
@@ -123,6 +126,15 @@ export class Hud {
 
     if (now - this.lastUpdate < 100) return;
     this.lastUpdate = now;
+    if (w instanceof ArenaWorld) {
+      $('h-lap').textContent = String(me.kills);
+      $('h-laptime').textContent = fmtTime(w.phase === 'countdown' ? 0 : w.phaseTime);
+      $('h-best').textContent = `${w.alive}/${w.bikes.length}`;
+      $('h-clean').textContent = String(Math.round(me.health));
+      $('h-bounty').textContent = w.zoneShrinking ? 'SHRINKING' : w.zoneCountdown > 0 ? fmtClock(w.zoneCountdown) : '—';
+      this.board(w, me);
+      return;
+    }
     $('h-lap').textContent = String(me.laps + 1);
     $('h-laptime').textContent = fmtTime(w.time - me.lapStartTime);
     $('h-best').textContent = fmtTime(me.bestLap);
@@ -172,7 +184,44 @@ export class Hud {
     ($('offer-timer').firstElementChild as HTMLElement).style.width = `${left * 100}%`;
   }
 
+  private derbyLabels = false;
+  /** Derby: alive count / zone timer up top, a big banner for countdown, zone and the win. */
+  private derbyUi(w: ArenaWorld, me: Bike | undefined) {
+    if (!this.derbyLabels) {
+      this.derbyLabels = true;
+      const lbls = document.querySelectorAll('#hud-tl .lbl');
+      ['KILLS', 'ROUND', 'ALIVE', 'HEALTH', 'ZONE'].forEach((s, i) => { if (lbls[i]) lbls[i].textContent = s; });
+      ($('hud-tc').querySelector('.lbl') as HTMLElement).textContent = 'DESTRUCTION DERBY';
+    }
+    $('h-race').textContent = `${w.alive} LEFT`;
+    let banner = '';
+    if (w.phase === 'over' && w.phaseTime > 2.5) banner = '';
+    else if (w.phase === 'countdown') banner = String(Math.max(1, Math.ceil(CONFIG.derby.countdown - w.phaseTime)));
+    else if (w.phase === 'fight' && w.phaseTime < 1.2) banner = 'SMASH!';
+    else if (w.phase === 'over') {
+      const win = w.winner !== null ? w.bike(w.winner) : undefined;
+      banner = win ? (me && win.id === me.id ? 'YOU WIN!' : `${win.name} WINS`) : 'NO SURVIVORS';
+    } else if (me && me.state === 'dead') banner = '<small>OUT — SPECTATING</small>';
+    else if (w.zoneShrinking && Math.floor(w.phaseTime * 2) % 2 === 0) banner = '<small>ZONE CLOSING</small>';
+    const el = $('derby-banner');
+    if (el.innerHTML !== banner) el.innerHTML = banner;
+    el.classList.toggle('hidden', !banner);
+    if (me?.state === 'dead') $('wrecked').classList.add('hidden');
+  }
+
   private board(w: World, me: Bike) {
+    if (w instanceof ArenaWorld) {
+      $('lb-title').innerHTML = 'STANDING';
+      const alive = w.bikes.filter((b) => b.state !== 'dead').sort((a, b) => b.kills - a.kills || b.health - a.health);
+      const out = [...w.outOrder].reverse().map((id) => w.bike(id)).filter((b): b is Bike => !!b);
+      const rows = [...alive, ...out].slice(0, 10);
+      if (!rows.includes(me)) rows[rows.length - 1] = me;
+      $('lb').innerHTML = rows.map((b) => {
+        const dead = b.state === 'dead';
+        return `<li class="${b === me ? 'me' : ''}${dead ? ' out' : ''}"><span><span style="color:${hex(b.color)}">${b.name}</span></span><span>${dead ? '✗' : '♥' + Math.round(b.health)} · ${b.kills}K</span></li>`;
+      }).join('');
+      return;
+    }
     const titles: Record<BoardMode, string> = { total: 'TOTAL SCORE', best: 'BEST LAP', ppm: 'POINTS / MIN' };
     $('lb-title').innerHTML = `${titles[this.mode]} <small>[TAB]</small>`;
     const all = rank(w, this.mode);
@@ -220,6 +269,16 @@ export class Hud {
 
   showResults(w: World, nextIn: number) {
     $('results').classList.remove('hidden');
+    if (w instanceof ArenaWorld) {
+      $('results-title').textContent = 'DERBY OVER';
+      const order = [w.winner, ...[...w.outOrder].reverse().filter((id) => id !== w.winner)].filter((id): id is number => id !== null);
+      $('results-list').innerHTML = order.slice(0, 12).map((id, i) => {
+        const b = w.bike(id)!;
+        return `<li><span style="color:${hex(b.color)}">${i === 0 ? '👑 ' : ''}${b.name}</span><span>${b.kills} KO</span></li>`;
+      }).join('');
+      $('results-next').textContent = `Next round in ${Math.ceil(nextIn)}s`;
+      return;
+    }
     $('results-list').innerHTML = rank(w, 'total').slice(0, 10)
       .map((r) => `<li><span style="color:${hex(r.bike.color)}">${r.bike.name}</span><span>${r.label}</span></li>`).join('');
     $('results-next').textContent = `Next race starts in ${Math.ceil(nextIn)}s`;

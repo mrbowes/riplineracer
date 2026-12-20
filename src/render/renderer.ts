@@ -10,6 +10,8 @@ import { Bike, GameEvent } from '../sim/types';
 import { Assets } from './assets';
 import { buildTrackMesh } from './trackMesh';
 import { DebrisView } from './debris';
+import { ZoneView } from './zone';
+import { ArenaWorld } from '../sim/arenaWorld';
 import { CONFIG } from '../sim/config';
 import { Environment } from './environment';
 import { BikeView, LootView, Particles, Pose } from './entities';
@@ -33,6 +35,7 @@ export class GameRenderer {
   private loot: LootView[] = [];
   private particles: Particles;
   private debris!: DebrisView;
+  private zoneView: ZoneView | null = null;
   private seenDestruction = -1;
   private world!: World;
   focusId: number | null = null;
@@ -169,6 +172,8 @@ export class GameRenderer {
           const at = new THREE.Vector3(w.x, w.y, w.z);
           this.particles.burst(at, e.type === 'pillarBreak' ? P.particles.boom : 0xd8d0c4, e.type === 'pillarBreak' ? 160 : 30, e.type === 'pillarBreak' ? 18 : 7);
         }
+      } else if (e.type === 'derbyStart') {
+        this.rig.shake(0.6);
       } else if (e.type === 'ripAttach') {
         const b = this.world.bike(e.bike);
         const p = b && this.anchorWorld(b);
@@ -206,6 +211,10 @@ export class GameRenderer {
       this.trackGroup.userData.setPillars?.(world.pillarHP);
     }
     this.debris.update(world);
+    if (world instanceof ArenaWorld) {
+      this.zoneView ??= new ZoneView(this.scene);
+      this.zoneView.update(world, time);
+    }
     this.particles.update(dt);
 
     const focus = this.focusId !== null ? world.bike(this.focusId) : undefined;

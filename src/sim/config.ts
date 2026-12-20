@@ -98,6 +98,22 @@ export const CONFIG = {
     deathPerkLoss: 'half' as 'none' | 'half' | 'all',
   },
 
+  /** Destruction derby: last rider standing in a shrinking arena. */
+  derby: {
+    riders: 8,
+    countdown: 3.5,
+    /** arena half-size grows with the number of riders */
+    baseHalf: 52, halfPerSqrtRider: 10,
+    /** zone stages: [hold seconds, shrink seconds, radius as a fraction of the start] */
+    stages: [[18, 22, 0.72], [14, 22, 0.48], [12, 20, 0.3], [10, 18, 0.16]] as [number, number, number][],
+    minRadius: 14,
+    zoneDps: [5, 8, 12, 16, 22],
+    ramK: 0.5,             // ram damage per m/s of closing speed (you take less when you're the one ramming)
+    ramThreshold: 6,
+    endWallDamageK: 1.6,
+    resultsSeconds: 7,
+  },
+
   /** Route-fork surfaces. */
   zones: {
     boostPadTop: 1.3,     // pads can push you to 130% of top speed

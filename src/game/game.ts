@@ -8,9 +8,10 @@ import { CONFIG } from '../sim/config';
 import { Track, TrackDef } from '../sim/track';
 import { World } from '../sim/world';
 import { FlyWorld } from '../sim/flyWorld';
-import { BotBrain, BOT_NAMES } from '../sim/bots';
+import { BotBrain, BOT_NAMES, DerbyBrain } from '../sim/bots';
+import { ArenaWorld, makeArenaTrack } from '../sim/arenaWorld';
 import { P } from '../render/palette';
-import { GameEvent, InputState } from '../sim/types';
+import { Bike, GameEvent, InputState } from '../sim/types';
 import { Assets } from '../render/assets';
 import { GameRenderer } from '../render/renderer';
 import { Pose } from '../render/entities';
@@ -25,7 +26,8 @@ import { CONFIG as CFG } from '../sim/config';
 import { isTouchDevice } from './touch';
 import { pickStartHour } from '../render/timeOfDay';
 
-export type GameMode = 'drive' | 'fly';
+export type GameMode = 'drive' | 'fly' | 'derby';
+type Brain = { think(w: World, b: Bike, dt: number): InputState };
 
 export interface GameParams {
   mode: GameMode;
@@ -48,7 +50,7 @@ export function readParams(): GameParams {
   const q = new URLSearchParams(location.search);
   const num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d);
   return {
-    mode: q.get('mode') === 'fly' ? 'fly' : 'drive',
+    mode: q.get('mode') === 'fly' ? 'fly' : q.get('mode') === 'derby' ? 'derby' : 'drive',
     bots: num('bots', CONFIG.race.botCount),
     bikeAnchors: q.get('bikeAnchors') === '1' || CONFIG.ripline.allowBikeAnchors,
     raceMinutes: num('raceMinutes', CONFIG.race.durationMinutes),
@@ -94,7 +96,7 @@ export class Game {
   readonly hud = new Hud();
   readonly input: Input;
   readonly audio: AudioManager;
-  private brains = new Map<number, BotBrain>();
+  private brains = new Map<number, Brain>();
   private prev = new Map<number, Pose>();
   private acc = 0;
   private last = 0;
@@ -102,10 +104,12 @@ export class Game {
   private profile: Profile;
   private creditsSeen = 0;
   private resultsTimer = 0;
-  private autopilot: BotBrain | null = null;
+  private autopilot: Brain | null = null;
   private seed = 1;
   playerId: number | null = null;
   readonly level: LevelInfo;
+  readonly derby: boolean;
+  private derbyRiders: number;
   paused = false;
   /** current in-game hour (0-24) */
   hour = 9;
@@ -116,13 +120,18 @@ export class Game {
 
   constructor(container: HTMLElement, assets: Assets, private params: GameParams) {
     this.level = levelById(params.level);
-    this.track = new Track((params.mode === 'fly' ? abyssRun : this.level.track) as TrackDef);
+    this.derby = params.mode === 'derby';
+    // derby: 8 riders by default (?bots=N sets the number of AI riders, up to ~50)
+    this.derbyRiders = new URLSearchParams(location.search).has('bots') ? params.bots + 1 : CONFIG.derby.riders;
+    this.track = new Track(this.derby
+      ? makeArenaTrack(this.derbyRiders, params.environment ?? 'cyberpunk')
+      : (params.mode === 'fly' ? abyssRun : this.level.track) as TrackDef);
     this.profile = loadProfile();
     this.newWorld(true);
     this.renderer = new GameRenderer(container, assets, this.world, {
       pixelScale: params.pixelScale, bloom: params.bloom, shadows: params.shadows,
-      environment: params.environment ?? (params.mode === 'fly' ? undefined : this.level.env),
-      weather: params.mode === 'fly' ? undefined : this.level.weather,
+      environment: params.environment ?? (params.mode === 'fly' || this.derby ? undefined : this.level.env),
+      weather: params.mode === 'fly' || this.derby ? undefined : this.level.weather,
     });
     this.renderer.focusId = this.world.bikes[0]?.id ?? null;
     this.input = new Input(container);
@@ -134,22 +143,34 @@ export class Game {
 
   get profileName() { return this.profile.name; }
 
-  private newWorld(joinInProgress: boolean, randomTime = false) {
+  private newWorld(joinInProgress: boolean, randomTime = false, withPlayer = false) {
     const dur = this.params.raceMinutes * 60;
     // everyone shares one race clock: races start on fixed wall-clock boundaries
     const elapsed = joinInProgress && CONFIG.race.alignToWallClock ? (Date.now() / 1000) % dur : 0;
     // start hour: weighted random, but the same for everyone in this race window
     const raceIndex = Math.floor(Date.now() / 1000 / dur);
     const tr = new Rng(randomTime ? (Math.random() * 1e9) | 0 : raceIndex * 7919 + 13 + this.level.tier * 101);
-    const startHour = this.params.startHour ?? pickStartHour(tr.next(), tr.next(), this.params.mode === 'fly' ? undefined : this.level.tod);
+    const startHour = this.params.startHour ?? pickStartHour(tr.next(), tr.next(), this.params.mode !== 'drive' ? undefined : this.level.tod);
     this.hour = (startHour + (elapsed / 3600) * CONFIG.race.timeSpeed) % 24;
-    const WorldClass = this.params.mode === 'fly' ? FlyWorld : World;
+    const WorldClass = this.params.mode === 'fly' ? FlyWorld : this.derby ? ArenaWorld : World;
     this.world = new WorldClass(this.track, {
       seed: this.seed++, allowBikeAnchors: this.params.bikeAnchors, raceDuration: dur, raceElapsed: elapsed,
     });
     this.brains.clear();
     const rng = new Rng(Date.now() & 0xffff);
     const names = [...BOT_NAMES].sort(() => rng.next() - 0.5);
+    if (this.world instanceof ArenaWorld) {
+      // the arena always fills up to the rider count; the player takes one bot's place
+      const n = this.derbyRiders - (withPlayer ? 1 : 0);
+      for (let i = 0; i < n; i++) {
+        const b = this.world.addBike(names[i % names.length] + (i >= names.length ? ` ${Math.floor(i / names.length) + 1}` : ''), true, P.bots[i % P.bots.length]);
+        this.brains.set(b.id, new DerbyBrain(1000 + i * 17 + this.seed));
+      }
+      this.world.startRound();
+      this.playerId = null;
+      this.prev.clear();
+      return;
+    }
     for (let i = 0; i < this.params.bots; i++) {
       const b = this.world.addBike(names[i % names.length], true, P.bots[i % P.bots.length],
         5 + (i % 4) * 7, -9 + (i % 4) * 6 + Math.floor(i / 4) * 3);
@@ -176,14 +197,20 @@ export class Game {
     this.profile.name = name || this.profile.name || 'RIDER';
     saveProfile(this.profile);
     if (this.playerId !== null) return;
+    if (this.world instanceof ArenaWorld) {
+      // drop into a fresh round (replace one bot)
+      this.newWorld(false, false, true);
+      this.renderer.setWorld(this.world);
+    }
     const b = this.world.addBike(this.profile.name.toUpperCase().slice(0, 12), false, P.player, 8, 0);
     this.playerId = b.id;
+    if (this.world instanceof ArenaWorld) this.world.startRound();
     this.creditsSeen = 0;
     this.renderer.localId = b.id;
     this.renderer.focusId = b.id;
     this.renderer.rig.snap();
     this.hud.show(true);
-    if (this.params.autopilot) this.autopilot = new BotBrain(42, { aggression: 0.6, swinginess: 0.9, precision: 1, laneBias: 0 });
+    if (this.params.autopilot) this.autopilot = this.derby ? new DerbyBrain(42) as unknown as Brain : new BotBrain(42, { aggression: 0.6, swinginess: 0.9, precision: 1, laneBias: 0 });
     this.audio.start().catch(() => {});
   }
 
@@ -258,7 +285,7 @@ export class Game {
     this.dispatch(events);
 
     if (w.raceOver) {
-      if (this.resultsTimer <= 0) { this.resultsTimer = 10; this.hud.showResults(w, this.resultsTimer); }
+      if (this.resultsTimer <= 0) { this.resultsTimer = this.derby ? CONFIG.derby.resultsSeconds : 10; this.hud.showResults(w, this.resultsTimer); }
     }
   }
 
@@ -324,6 +351,7 @@ export class Game {
 
   private nextRace() {
     const wasPlaying = this.playerId !== null;
+    if (wasPlaying && this.derby) { this.playerId = null; this.hud.hideResults(); this.join(this.profile.name); return; }
     this.newWorld(false);
     this.renderer.setWorld(this.world);
     this.renderer.focusId = this.world.bikes[0]?.id ?? null;
@@ -370,7 +398,17 @@ export class Game {
 
   private draw(dt: number, present = true) {
     const alpha = this.acc / STEP;
-    // spectating: follow the leader until the player drops in
+    // spectating: follow the leader until the player drops in (or, in the derby, once you're out)
+    const out = this.derby && this.playerId !== null && this.world.bike(this.playerId)?.state === 'dead';
+    if (out) {
+      const f = this.world.bike(this.renderer.focusId ?? -1);
+      if (!f || f.state === 'dead' || f.id === this.playerId) {
+        const next = this.world.bikes.find((b) => b.state === 'racing');
+        if (next) { this.renderer.focusId = next.id; }
+      }
+    } else if (this.playerId !== null && this.renderer.focusId !== this.playerId) {
+      this.renderer.focusId = this.playerId;
+    }
     if (this.playerId === null) {
       const lead = this.world.bikes.find((b) => b.state === 'racing');
       if (lead && this.renderer.focusId !== lead.id && !this.world.bike(this.renderer.focusId ?? -1)) this.renderer.focusId = lead.id;

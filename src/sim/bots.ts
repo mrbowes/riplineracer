@@ -5,6 +5,7 @@ import { CONFIG } from './config';
 import { Bike, InputState, emptyInput } from './types';
 import { World } from './world';
 import { MEDIAN_D } from './track';
+import type { ArenaWorld } from './arenaWorld';
 import { Rng, clamp, projT, side2, wrapAngle, wrapDelta } from '../shared/math';
 
 export interface BotPersonality {
@@ -240,3 +241,95 @@ export const BOT_NAMES = [
   'STATIC', 'ORBIT', 'NOVA RASH', 'GHOSTWIRE', 'TORQUE', 'BLITZ', 'VANTA',
 ];
 export const BOT_COLORS = [0xff2bd6, 0x2bf0ff, 0xffb02b, 0x7dff2b, 0xb42bff, 0xff4b2b, 0x2b6bff, 0xfff02b];
+
+/**
+ * Derby AI: stay inside the zone, pick a victim, line up and ram it, boost into the
+ * hit, throw the odd tether, and jump to cut lines on itself.
+ */
+export class DerbyBrain {
+  private rng: Rng;
+  private target = -1;
+  private retarget = 0;
+  private jumpCooldown = 0;
+  private lineTime = 0;
+  readonly aggression: number;
+  readonly skill: number;
+
+  constructor(seed: number) {
+    this.rng = new Rng(seed);
+    this.aggression = this.rng.range(0.3, 1);
+    this.skill = this.rng.range(0.5, 1);
+  }
+
+  think(w: ArenaWorld, b: Bike, dt: number): InputState {
+    const inp = emptyInput();
+    if (b.state !== 'racing' || w.phase !== 'fight') return inp;
+    const hw = w.track.halfWidth;
+    const speed = Math.hypot(b.vs, b.vd);
+    this.jumpCooldown -= dt;
+    this.retarget -= dt;
+
+    // cut a line someone has on us
+    for (const o of w.bikes) {
+      const r = o.rip;
+      if (r.phase === 'attached' && r.anchor?.kind === 'bike' && r.anchor.id === b.id && r.tetherTime > 0.4 + (1 - this.skill) * 1.5 && this.jumpCooldown <= 0) {
+        inp.jump = true; this.jumpCooldown = 1;
+      }
+    }
+
+    // choose a victim: close, weak, and in front of us
+    let t = w.bike(this.target);
+    if (!t || t.state !== 'racing' || this.retarget <= 0) {
+      this.retarget = this.rng.range(2, 5);
+      let best: Bike | undefined, bestScore = Infinity;
+      for (const o of w.bikes) {
+        if (o === b || o.state !== 'racing') continue;
+        const dist = Math.hypot(o.s - b.s, o.d - b.d);
+        const ang = Math.abs(w.headingTo(b, o.s, o.d));
+        const score = dist + ang * 12 + (o.health / o.stats.maxHealth) * 20 * this.aggression + this.rng.range(0, 10);
+        if (score < bestScore) { bestScore = score; best = o; }
+      }
+      t = best; this.target = best?.id ?? -1;
+    }
+
+    // where to go: the target's predicted spot, unless the zone or a wall says otherwise
+    let goalS = w.zone.s, goalD = w.zone.d;
+    if (t) {
+      const lead = Math.min(1.2, Math.hypot(t.s - b.s, t.d - b.d) / Math.max(10, speed));
+      goalS = t.s + t.vs * lead * 0.8; goalD = t.d + t.vd * lead * 0.8;
+    }
+    const zoneDist = Math.hypot(b.s - w.zone.s, b.d - w.zone.d);
+    const goalZoneDist = Math.hypot(goalS - w.zone.s, goalD - w.zone.d);
+    if (zoneDist > w.zone.r - 6 || goalZoneDist > w.zone.r - 4) { goalS = w.zone.s; goalD = w.zone.d; }
+    // stay off the walls (and out of any gap we broke)
+    const margin = 10;
+    goalS = Math.min(w.s1 - margin, Math.max(w.s0 + margin, goalS));
+    goalD = Math.min(hw - margin, Math.max(-hw + margin, goalD));
+    const nearEdge = Math.abs(b.d) > hw - 8 || b.s < w.s0 + 8 || b.s > w.s1 - 8;
+    if (nearEdge) { goalS = (w.s0 + w.s1) / 2; goalD = 0; }
+
+    const err = w.headingTo(b, goalS, goalD);
+    inp.steer = clamp(err * (2 + this.skill), -1, 1);
+    inp.throttle = 1;
+    if (Math.abs(err) > 1.2) {
+      inp.powerTurn = true;
+      if (speed > 25) { inp.throttle = 0; inp.brake = 0.6; }
+    }
+    const dist = t ? Math.hypot(t.s - b.s, t.d - b.d) : 999;
+    if (t && Math.abs(err) < 0.18 && dist < 45 && dist > 6 && b.boostTank > 0.35 && !nearEdge) inp.boost = true;
+
+    // the odd tether on a nearby victim
+    const r = b.rip;
+    if (this.lineTime > 0) {
+      this.lineTime -= dt;
+      if (t && (r.phase === 'flying' || r.phase === 'attached' || this.lineTime > 2.5)) {
+        inp.aimFire = true;
+        inp.aimYaw = Math.atan2(t.d - b.d, t.s - b.s);
+        inp.aimPitch = 0;
+      }
+    } else if (t && r.phase === 'ready' && dist > 10 && dist < 38 && this.rng.next() < this.aggression * dt * 0.25) {
+      this.lineTime = 2.6 + this.skill;
+    }
+    return inp;
+  }
+}

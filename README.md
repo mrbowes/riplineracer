@@ -100,6 +100,17 @@ Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike thr
 - **Credits:** You keep 10% of your banked points as persistent credits, saved in the browser. They're for cosmetics later.
 - **Leaderboards:** Press Tab to switch between total score, best lap, and points per minute. The last two give late joiners something to compete for.
 
+## Destruction derby
+
+Pick **DERBY** on the start screen to drop into the arena.
+- **Setup:** Every rider is in one walled square with one life each. The arena grows with the number of riders: 8 by default, up to about 50.
+- **The zone:** After a 3-second countdown, a glowing red ring closes in over four stages. Outside the ring you lose health, faster each stage.
+- **Ramming:** The rider who drives into the other deals most of the damage. Hitting someone side-on hurts them far more than it hurts you.
+- **Ripline:** Lines, clotheslines and tethers all work here.
+- **Walls:** The side barriers can be smashed. Riders who go through a gap fall off the roof.
+- **Winning:** Last rider standing wins. If the final two go down together, the one who went down last takes it. A new round starts a few seconds later.
+- **Not added yet:** The arena starts empty, so obstacles and enemies can come later. `src/sim/arenaWorld.ts` holds the rules, and the `derby` block in `config.ts` has the tuning.
+
 ## URL options (for testing)
 
 | Param | Effect |
@@ -108,6 +119,7 @@ Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike thr
 | `?bots=12` | Number of AI riders |
 | `?raceMinutes=5` | Shorter race window, to test race end and reset |
 | `?level=sf` | Pick a level: `loop`, `sf`, `tokyo`, `london`, `rio` (the start screen does this too) |
+| `?mode=derby` | Destruction derby (add `&bots=49` for a 50-rider arena) |
 | `?mode=fly` | Flight mode (underwater tunnel) |
 | `?palette=neon` / `?palette=coastal` | Try a color palette without changing your saved setting |
 | `?env=underwater` / `?env=alien` | Preview the other environment palettes |

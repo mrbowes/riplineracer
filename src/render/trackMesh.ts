@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { Track, MEDIAN_D, MEDIAN_HALF } from '../sim/track';
+import { ARENA_MARGIN } from '../sim/arenaWorld';
 import { Assets } from './assets';
 import { makeLabel, srng } from './placeholders';
 import { P } from './palette';
@@ -20,6 +21,7 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
   const hw = track.halfWidth;
   const L = track.length;
   const n = Math.ceil(L / ROAD_STEP);
+  const arena = !!track.def.arena;
 
   // ---------- road ribbon (+ wall strips), skipping gaps ----------
   const road: number[] = [], roadUv: number[] = [], roadIdx: number[] = [];
@@ -48,14 +50,16 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
     const um = (md + hw) / (2 * hw);
     const base = road.length / 3;
     road.push(...P(-hw, liftL), ...P(md, liftL), ...P(md, liftR), ...P(hw, liftR));
-    roadUv.push(0, v, um, v, um, v, 1, v);
+    if (arena) { const k = (2 * hw) / 28; roadUv.push(0, v, um * k, v, um * k, v, k, v); }
+    else roadUv.push(0, v, um, v, um, v, 1, v);
     const wb = wall.length / 3;
     // left wall: bottom, top ; right wall: bottom, top
     wall.push(...P(-hw, liftL), ...P(-hw - 0.15, liftL + WALL_H), ...P(hw, liftR), ...P(hw + 0.15, liftR + WALL_H));
     wallUv.push(s / 4, 1, s / 4, 0, s / 4, 1, s / 4, 0);
     const sb = skirt.length / 3;
     skirt.push(...P(-hw, liftL), ...P(-hw, -0.8), ...P(hw, liftR), ...P(hw, -0.8));
-    if (i > 0) {
+    const onFloor = !arena || (s > ARENA_MARGIN - 1 && s < L - ARENA_MARGIN + 1 + ROAD_STEP);
+    if (i > 0 && onFloor) {
       const a = base - 4;
       const panel = Math.floor((s - ROAD_STEP / 2) / PANEL);
       const wa = wb - 4, sa = sb - 4;
@@ -202,6 +206,7 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
     pillarViews.forEach((v, i) => { const up = hp[i] > 0; v.whole.visible = up; v.stump.visible = !up; });
   };
 
+  if (arena) { addArena(group, track, wallTex); return group; }
   // ---------- street lamps (light up at night) ----------
   addStreetLamps(group, track);
   // ---------- overhead sign gantries ----------
@@ -586,6 +591,52 @@ function addForks(group: THREE.Group, track: Track, wallTex: THREE.Texture) {
     }
     placeOnTrack(g, track, Math.max(0, z.s0 - 25), 0, 0);
     group.add(g);
+  }
+}
+
+/** Derby arena extras: solid end walls, floor markings, corner light towers. */
+function addArena(group: THREE.Group, track: Track, wallTex: THREE.Texture) {
+  const hw = track.halfWidth, L = track.length;
+  const s0 = ARENA_MARGIN, s1 = L - ARENA_MARGIN;
+  const coastal = P.id === 'coastal';
+  const endMat = toon({ map: wallTex, color: 0xffffff });
+  const stripe = registerGlow(toon({ color: P.hazard, emissive: P.hazard }), 0.5, 2.2);
+  for (const s of [s0, s1]) {
+    const g = new THREE.Group();
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 1.2, 2.6, 1.2), endMat);
+    wall.position.y = 1.3; wall.castShadow = true; wall.receiveShadow = true; g.add(wall);
+    const st = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 1.3, 0.25, 1.3), stripe); st.position.y = 2.0; g.add(st);
+    placeOnTrack(g, track, s, 0, 0);
+    group.add(g);
+  }
+  // painted floor: centre circle, rings and a border
+  const c = document.createElement('canvas'); c.width = c.height = 1024;
+  const g = c.getContext('2d')!;
+  const ink = coastal ? 'rgba(242,154,136,0.75)' : 'rgba(255,43,214,0.7)';
+  const ink2 = coastal ? 'rgba(127,198,187,0.8)' : 'rgba(43,240,255,0.7)';
+  g.strokeStyle = ink; g.lineWidth = 10;
+  for (const r of [120, 300, 470]) { g.beginPath(); g.arc(512, 512, r, 0, Math.PI * 2); g.stroke(); }
+  g.strokeStyle = ink2; g.lineWidth = 6;
+  g.beginPath(); g.moveTo(512, 20); g.lineTo(512, 1004); g.moveTo(20, 512); g.lineTo(1004, 512); g.stroke();
+  g.fillStyle = ink; g.font = 'bold 120px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('DERBY', 512, 512);
+  // hazard border
+  for (let i = 0; i < 64; i++) { g.fillStyle = i % 2 ? '#f3c96a' : '#2a2a30'; g.fillRect(i * 16, 0, 16, 14); g.fillRect(i * 16, 1010, 16, 14); g.fillRect(0, i * 16, 14, 16); g.fillRect(1010, i * 16, 14, 16); }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, s1 - s0), new THREE.MeshBasicMaterial({ map: tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }));
+  const fg = new THREE.Group(); floor.rotation.x = -Math.PI / 2; floor.position.y = 0.04; fg.add(floor);
+  placeOnTrack(fg, track, (s0 + s1) / 2, 0, 0);
+  group.add(fg);
+  // floodlight towers on the corners
+  const poleMat = toon({ color: coastal ? 0x9aa6ae : 0x2a2838 });
+  const lampMat = registerGlow(toon({ color: 0xfff0d0, emissive: 0xffe2b0 }), 0.3, 3.2);
+  for (const s of [s0 - 4, s1 + 4]) for (const side of [-1, 1]) {
+    const tg = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 26, 6), poleMat); pole.position.y = 13; pole.castShadow = true; tg.add(pole);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(5, 2.4, 1.2), lampMat); lamp.position.y = 26; tg.add(lamp);
+    placeOnTrack(tg, track, s, side * (hw + 4), 0);
+    tg.lookAt(track.worldPoint((s0 + s1) / 2, 0, 26).x, tg.position.y, track.worldPoint((s0 + s1) / 2, 0, 26).z);
+    group.add(tg);
   }
 }
 

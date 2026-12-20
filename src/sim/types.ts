@@ -140,7 +140,10 @@ export type GameEvent =
   | { type: 'pillarHit'; index: number; hp: number }
   | { type: 'pillarBreak'; index: number; by: number }
   | { type: 'repair'; what: 'wall' | 'pillar' }
-  | { type: 'boostPad'; bike: number };
+  | { type: 'boostPad'; bike: number }
+  | { type: 'derbyStart' }
+  | { type: 'zoneStage'; stage: number; shrinking: boolean }
+  | { type: 'derbyOver'; winner: number | null };
 
 /** Result of a ripline raycast through the real (curved) track. */
 export interface RayHit {

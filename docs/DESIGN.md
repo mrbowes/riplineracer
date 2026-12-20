@@ -51,6 +51,7 @@ Done:
 - Anime-style visual pass: cel shading, outlines, original fairing bikes, light trails, lamps, gantries, neon signs
 - Route forks (risky jump + boost pads vs. rough safe lane), lane-aware hazards, jumpable blocks
 - Four city levels with landmarks, per-city time-of-day weights, London rain, level picker
+- Destruction derby: square rooftop arena sized to the rider count (8 → 50), one life, 4-stage shrinking zone with rising damage, asymmetric ram damage, derby bots (hunt, ram, boost, tether, cut lines, stay in zone), standings + results, auto next round
 - Destruction: barrier panels (4 m, 70 HP, max 75% per hit, a wreck against it blows it out) and pillars (180 HP) break; gaps drop you off the track; debris chunks are light obstacles (−7% speed, 3 damage above 90 km/h); repair 5–10 min. State is one HP number per panel/pillar, so it's cheap to sync later.
 
 Next up:

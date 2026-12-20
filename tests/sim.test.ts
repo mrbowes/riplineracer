@@ -7,6 +7,8 @@ import { InputState, emptyInput } from '../src/sim/types';
 import { computeStats } from '../src/sim/upgrades';
 import { CONFIG } from '../src/sim/config';
 import { LEVELS } from '../src/content/levels';
+import { ArenaWorld, makeArenaTrack } from '../src/sim/arenaWorld';
+import { DerbyBrain } from '../src/sim/bots';
 
 const track = new Track(trackDef as TrackDef);
 const DT = 1 / 60;
@@ -436,5 +438,56 @@ describe('levels', () => {
       expect(ev.wrecked ?? 0).toBeLessThan(laps * 1.5);
     });
   }
+});
+
+describe('derby', () => {
+  const round = (riders: number, seed: number) => {
+    const tr = new Track(makeArenaTrack(riders));
+    const w = new ArenaWorld(tr, { seed });
+    const brains = new Map<number, DerbyBrain>();
+    for (let i = 0; i < riders; i++) { const b = w.addBike('b' + i, true, 0); brains.set(b.id, new DerbyBrain(seed * 31 + i)); }
+    w.startRound();
+    const causes: Record<string, number> = {};
+    let t = 0, overAt = -1;
+    for (; t < 400 && overAt < 0; t += DT) {
+      const inputs = new Map<number, InputState>();
+      for (const b of w.bikes) inputs.set(b.id, brains.get(b.id)!.think(w, b, DT));
+      w.step(DT, inputs);
+      for (const e of w.drainEvents()) {
+        if (e.type === 'wrecked') causes[e.cause] = (causes[e.cause] ?? 0) + 1;
+        if (e.type === 'derbyOver') overAt = t;
+      }
+    }
+    return { w, overAt, causes };
+  };
+  it('8 riders: nobody moves in the countdown, then it ends with one winner', () => {
+    const tr = new Track(makeArenaTrack(8));
+    expect(tr.length).toBeGreaterThan(tr.halfWidth * 2);
+    const { w, overAt, causes } = round(8, 7);
+    console.log('derby 8:', { overAt: overAt.toFixed(0), causes, kills: w.bikes.map((b) => b.kills) });
+    expect(overAt).toBeGreaterThan(10);
+    expect(overAt).toBeLessThan(260);
+    expect(w.winner).not.toBeNull();
+    expect(w.alive).toBe(1);
+    expect(w.outOrder.length).toBe(7);
+  });
+  it('scales to 50 riders', () => {
+    const { w, overAt } = round(50, 8);
+    console.log('derby 50:', { overAt: overAt.toFixed(0), half: w.track.halfWidth });
+    expect(overAt).toBeGreaterThan(10);
+    expect(w.alive).toBeLessThanOrEqual(1);
+  });
+  it('the zone hurts', () => {
+    const tr = new Track(makeArenaTrack(8));
+    const w = new ArenaWorld(tr, { seed: 1 });
+    const a = w.addBike('a', false, 0), b = w.addBike('b', false, 0);
+    w.startRound();
+    w.step(CONFIG.derby.countdown + DT, new Map());
+    w.zone.r = 5;
+    const hp = a.health;
+    for (let i = 0; i < 60; i++) w.step(DT, new Map());
+    expect(a.health).toBeLessThan(hp);
+    expect(b.state).toBe('racing');
+  });
 });
 

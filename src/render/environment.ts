@@ -191,6 +191,8 @@ export class Environment {
     const size = box.getSize(new THREE.Vector3());
     const extent = Math.max(size.x, size.z) / 2;
 
+    // derby: keep the arena floor (and a ring round it) clear of buildings
+    if (track.def.arena) this.exclude.push({ x: center.x, z: center.z, r: track.halfWidth * 1.7 });
     this.buildSky(theme, center);
     this.buildGround(theme, center);
     if (theme.city) {

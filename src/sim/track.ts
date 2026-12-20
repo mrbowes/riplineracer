@@ -43,6 +43,10 @@ export interface TrackDef {
   halfWidth: number;
   /** Flight tracks: the ribbon is the centerline of a tube of radius halfWidth. */
   tunnel?: boolean;
+  /** Not a loop (derby arena): no closing shear, ends don't wrap. */
+  open?: boolean;
+  /** Derby arena: the road is a square floor, walled on all four sides. */
+  arena?: boolean;
   pieces: TrackPiece[];
 }
 
@@ -327,8 +331,8 @@ function build(def: TrackDef) {
   const err = v3sub(pts[0], pts[rawN - 1]);
   const closureError = v3len(err);
   const headingError = Math.acos(Math.max(-1, Math.min(1, v3dot(v3norm(f), v3(0, 0, -1))))) * 180 / Math.PI;
-  if (headingError > 1) console.warn(`[track ${def.id}] pieces don't turn a full circle (heading off by ${headingError.toFixed(1)} deg)`);
-  for (let i = 0; i < rawN; i++) pts[i] = v3add(pts[i], v3scale(err, cum[i] / cum[rawN - 1]));
+  if (headingError > 1 && !def.open) console.warn(`[track ${def.id}] pieces don't turn a full circle (heading off by ${headingError.toFixed(1)} deg)`);
+  if (!def.open) for (let i = 0; i < rawN; i++) pts[i] = v3add(pts[i], v3scale(err, cum[i] / cum[rawN - 1]));
 
   // recompute arc length after shear; last point == first point
   const sArr = new Float64Array(rawN);
@@ -364,7 +368,7 @@ function build(def: TrackDef) {
   const up = new Float64Array(n * 3);
   const right = new Float64Array(n * 3);
   const get = (arr: Float64Array, i: number): V3 => {
-    i = ((i % n) + n) % n;
+    i = def.open ? Math.max(0, Math.min(n - 1, i)) : ((i % n) + n) % n;
     return { x: arr[i * 3], y: arr[i * 3 + 1], z: arr[i * 3 + 2] };
   };
   const set = (arr: Float64Array, i: number, v: V3) => { arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; };
