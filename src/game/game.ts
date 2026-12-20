@@ -109,6 +109,10 @@ export class Game {
   private seed = 1;
   playerId: number | null = null;
   readonly level: LevelInfo;
+  private lastThrottle = 0;
+  private lastPowerTurn = false;
+  private wasSkidding = false;
+  private wasBoosting = false;
   readonly derby: boolean;
   private derbyRiders: number;
   paused = false;
@@ -227,7 +231,7 @@ export class Game {
     this.renderer.focusId = this.world.bikes.find((b) => b.state === 'racing')?.id ?? null;
     this.renderer.rig.snap();
     this.hud.show(false);
-    this.audio.engine(0, 1, false, false);
+    this.audio.engine({ speed: 0, top: 1, boosting: false, active: false, throttle: 0, grounded: true, scrape: 0, tether: 0 });
   }
 
   start() {
@@ -274,7 +278,8 @@ export class Game {
       if (me && this.autopilot) {
         const ai = this.autopilot.think(w, me, STEP);
         inputs.set(this.playerId, ai);
-      } else inputs.set(this.playerId, human);
+        this.lastThrottle = ai.throttle; this.lastPowerTurn = ai.powerTurn || ai.brake > 0.5;
+      } else { inputs.set(this.playerId, human); this.lastThrottle = human.throttle; this.lastPowerTurn = human.powerTurn || human.brake > 0.5; }
     }
     w.step(STEP, inputs);
     this.time += STEP;
@@ -305,8 +310,11 @@ export class Game {
         case 'pickup': if (mine) this.audio.play('pickup'); break;
         case 'lap': if (mine) this.audio.play('lap'); break;
         case 'jump': case 'launch': if (mine) this.audio.play('jump', 0.7); break;
+        case 'land': if (mine && e.impact > 3) this.audio.play('land', Math.min(1, 0.3 + e.impact / 20)); break;
+        case 'boostPad': if (mine) this.audio.play('boost', 0.6, 1.15); break;
+        case 'ripSnap': if (mine) this.audio.play('crack', 0.5, 1.4); break;
         case 'damage': if (e.victim === me || e.attacker === me) this.audio.play('hit', Math.min(1, e.amount / 30)); break;
-        case 'wrecked': if (e.victim === me || e.killer === me) this.audio.play('wreck'); break;
+        case 'wrecked': if (e.victim === me || e.killer === me) { this.audio.play('wreck', e.victim === me ? 1 : 0.7); this.audio.play('boom', e.victim === me ? 0.8 : 0.5); } break;
         case 'wallBreak': case 'pillarBreak': {
           const p = this.world.bike(me ?? -1);
           const s = e.type === 'wallBreak' ? e.s : this.world.track.pillars[e.index]?.s ?? 0;
@@ -423,7 +431,25 @@ export class Game {
     if (me && !this.input.touchActive) this.updateAim(me.id);
     this.hud.crosshair(this.world, me, this.aim, this.input.mouse, !this.input.touchActive);
     this.renderer.setAimMarker(this.aim.active && this.aim.preview && me ? this.world.track.worldPoint(this.aim.preview.s, this.aim.preview.d, this.aim.preview.kind === 'bike' ? this.aim.preview.h + 0.8 : this.aim.preview.h) : null, this.aim.preview?.kind === 'bike');
-    if (me) this.audio.engine(Math.hypot(me.vs, me.vd), me.stats.topSpeed, me.boostTimer > 0 || me.boosting, me.state === 'racing');
+    if (me) {
+      const speed = Math.hypot(me.vs, me.vd);
+      const lim = this.world.track.halfWidth - CONFIG.physics.bikeRadius - 0.15;
+      const grinding = me.grounded && me.state === 'racing' && Math.abs(me.d) >= lim && this.world.wallStanding(me.d, me.s);
+      // tether heat: my line on someone, or someone's line on me
+      let tether = me.rip.anchor?.kind === 'bike' && me.rip.phase === 'attached' ? me.rip.tetherTime : 0;
+      for (const o of this.world.bikes) if (o.rip.phase === 'attached' && o.rip.anchor?.kind === 'bike' && o.rip.anchor.id === me.id) tether = Math.max(tether, o.rip.tetherTime);
+      this.audio.engine({
+        speed, top: me.stats.topSpeed, boosting: me.boostTimer > 0 || me.boosting, active: me.state === 'racing',
+        throttle: this.lastThrottle, grounded: me.grounded,
+        scrape: grinding ? Math.min(1, speed / 30) : 0, tether: tether > 0 ? Math.min(1, 0.3 + tether / 4) : 0,
+      });
+      // tyres squeal when you throw it into a power turn at speed
+      const skidding = this.lastPowerTurn && me.grounded && speed > 22;
+      if (skidding && !this.wasSkidding) this.audio.play('skid', 0.8);
+      this.wasSkidding = skidding;
+      if (me.boosting && !this.wasBoosting) this.audio.play('boost', 0.7);
+      this.wasBoosting = me.boosting;
+    }
     const w = this.world;
     const zoneK = w instanceof ArenaWorld && w.phase === 'fight' ? Math.min(1, (w.zoneStage + (w.zoneShrinking ? 0.5 : 0)) / 4 + (1 - w.alive / w.bikes.length) * 0.4) : 0;
     this.audio.mood(this.renderer.light.night, zoneK);

@@ -102,6 +102,13 @@ Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike thr
 - **Credits:** You keep 10% of your banked points as persistent credits, saved in the browser. They're for cosmetics later.
 - **Leaderboards:** Press Tab to switch between total score, best lap, and points per minute. The last two give late joiners something to compete for.
 
+## Sound
+
+Sound effects are real recordings, all public domain (CC0) from Freesound, credited in `CREDITS.md`.
+- **Motor:** three engine loops (idle tick-over, riding growl, a turbine whine up top) blend into each other. Their pitch follows a simulated 6-speed gearbox, so the revs drop on each upshift, rise in the air, and fall when you let off.
+- **Loops:** separate loops for boost, wind at speed, grinding along a wall, and a buzzing hot tether.
+- **One-shots:** crashes, impacts, wall breaks, ripline fire and latch, whooshes, landings, tyre squeal, the boost kick and pickups. Each plays a random take at a slightly different pitch, so repeats don't sound canned.
+
 ## Soundscapes
 
 Each level has its own ambient soundscape. It's generated live in the browser, so there are no audio files to load, and it starts on your first click, tap or key press.

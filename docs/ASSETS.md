@@ -71,3 +71,16 @@ public/assets/
 - `audio.music.<level>`: a looping track for one level. The level ids are `loop`, `sf`, `tokyo`, `london`, `rio`, `derby` and `abyss`. If there's no file, the level plays its generated soundscape (`src/audio/soundscape.ts`).
 - `audio.music.race`: a fallback track used on any level that has no file of its own.
 - The engine sound is synthesized from bike speed. A sample-based engine can come later.
+
+
+## Sound effects
+
+The recorded sounds live in `public/assets/audio/`. Every file is credited in `CREDITS.md`, and all of them are CC0.
+
+- **One-shots** (`.mp3`): `audio.sfx.<id>`. A sound can have up to four takes, named `<id>`, `<id>_2`, `<id>_3` and `<id>_4`. Each time it plays, the game picks one at random and nudges the pitch slightly.
+  - The ids are `rip_fire`, `rip_attach`, `hit`, `pickup`, `lap`, `wreck`, `jump`, `whip`, `smash`, `crack`, `land`, `boost`, `skid` and `boom`.
+  - If an id has no file, it falls back to a synthesized sound.
+- **Loops** (`.wav`, so they repeat seamlessly): `audio.loop.<id>`.
+  - Motor: `engine_idle`, `engine_drive` and `engine_high`. These blend into each other, and their pitch follows a simulated 6-speed gearbox.
+  - Others: `loop_boost`, `loop_wind`, `loop_scrape` (grinding along a wall) and `loop_tether` (a hot tether line).
+- **Tools:** `tools/fs.py` searches Freesound and downloads CC0 previews. It needs a Freesound API key in `$FREESOUND_KEY`; never commit the key. `tools/prep.py` trims, loops and levels the downloads into these files.
