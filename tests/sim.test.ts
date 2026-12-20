@@ -356,3 +356,55 @@ describe('destruction', () => {
   });
 });
 
+describe('route forks', () => {
+  const med = track.zones.find((z) => z.type === 'median')!;
+  const risky = med.risky!;
+  const drive = (d: number, seconds: number, speed = 45) => {
+    const w = new World(track, { seed: 9 });
+    const b = w.addBike('a', false, 0, med.s0 - 20, d);
+    b.invulnTimer = 999; b.vs = speed; b.heading = 0;
+    let maxV = 0, fell = false;
+    for (let i = 0; i < seconds * 60; i++) {
+      w.step(DT, new Map([[b.id, { ...emptyInput(), throttle: 1 }]]));
+      maxV = Math.max(maxV, b.vs);
+      if (b.state === 'falling') fell = true;
+    }
+    return { b, maxV, fell, w };
+  };
+  it('the track has a fork with a median, pads, rough lane, lane-only ramp+gap and blocks', () => {
+    expect(med).toBeTruthy();
+    expect(track.features.some((f) => f.type === 'gap' && f.lane === risky)).toBe(true);
+    expect(track.zones.some((z) => z.type === 'rough' && z.lane === -risky)).toBe(true);
+    expect(track.pillars.some((p) => p.block)).toBe(true);
+    const gap = track.features.find((f) => f.type === 'gap' && f.lane === risky)!;
+    const mid = (gap.s0 + gap.s1) / 2;
+    expect(track.groundAt(mid, risky * 5)).toBeNull();
+    expect(track.groundAt(mid, -risky * 5)).toBe(0);
+  });
+  it('the median keeps you on your side', () => {
+    const w = new World(track, { seed: 2 });
+    const b = w.addBike('a', false, 0, med.s0 + 40, -risky * 3);
+    b.invulnTimer = 999; b.vs = 30;
+    for (let i = 0; i < 90; i++) { b.vd = risky * 10; w.step(DT, new Map([[b.id, { ...emptyInput(), throttle: 1 }]])); }
+    expect(Math.sign(b.d)).toBe(-risky);
+  });
+  it('risky route at speed clears the jump and is faster than the safe route', () => {
+    const fast = drive(risky * 6, 9);
+    const safe = drive(-risky * 6, 9);
+    expect(fast.fell).toBe(false);
+    expect(safe.fell).toBe(false);
+    expect(fast.maxV).toBeGreaterThan(CONFIG.bike.topSpeed * 1.1);
+    const dist = (r: typeof fast) => (r.b.s - (med.s0 - 20) + track.length) % track.length + r.b.laps * track.length;
+    expect(dist(fast)).toBeGreaterThan(dist(safe) + 20);
+  });
+  it('too slow on the risky route = into the gap', () => {
+    const ramp = track.features.find((f) => f.type === 'ramp' && f.lane === risky)!;
+    const w = new World(track, { seed: 9 });
+    const b = w.addBike('a', false, 0, ramp.s0 - 5, risky * 6);
+    b.invulnTimer = 999; b.vs = 18;
+    let fell = false;
+    for (let i = 0; i < 6 * 60; i++) { w.step(DT, new Map([[b.id, { ...emptyInput(), throttle: 0.15 }]])); if (b.state === 'falling') fell = true; }
+    expect(fell).toBe(true);
+  });
+});
+

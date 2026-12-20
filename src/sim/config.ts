@@ -98,6 +98,14 @@ export const CONFIG = {
     deathPerkLoss: 'half' as 'none' | 'half' | 'all',
   },
 
+  /** Route-fork surfaces. */
+  zones: {
+    boostPadTop: 1.3,     // pads can push you to 130% of top speed
+    boostPadAccel: 45,    // m/s² while on a pad
+    roughTop: 0.78,       // rough tarmac caps you at 78% of top speed
+    roughDrag: 18,        // m/s² of braking above that cap
+  },
+
   /** Destructible walls & pillars (road tracks). */
   destruction: {
     wallPanel: 4,           // meters per wall panel

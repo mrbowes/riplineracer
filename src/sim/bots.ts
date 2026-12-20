@@ -4,6 +4,7 @@
 import { CONFIG } from './config';
 import { Bike, InputState, emptyInput } from './types';
 import { World } from './world';
+import { MEDIAN_D } from './track';
 import { Rng, clamp, projT, side2, wrapAngle, wrapDelta } from '../shared/math';
 
 export interface BotPersonality {
@@ -25,6 +26,8 @@ export class BotBrain {
   private planTime = 0;
   private consideredPillar = -1;
   private jumpCooldown = 0;
+  /** which side of the upcoming/current fork we committed to */
+  private fork: { s0: number; side: -1 | 1 } | null = null;
 
   constructor(seed: number, p?: Partial<BotPersonality>) {
     this.rng = new Rng(seed);
@@ -67,7 +70,25 @@ export class BotBrain {
     // don't hug the outside of curves
     const k = tr.curvatureAt(b.s + speed * 0.5);
     const edge = (w.mode === 'fly' ? tr.radiusAt(b.s + speed * 0.6) - 3 : hw - 2.5);
+    let forkRange: [number, number] | null = null;
     let lane = clamp(this.targetLane + Math.sign(k) * Math.min(4, Math.abs(k) * 300), -edge, edge);
+    // route forks: commit to a side well before the median and stay there
+    if (tr.zones.length && w.mode !== 'fly') {
+      let z = tr.zoneAt(b.s, 'median');
+      if (!z) for (let look = 20; look <= 140 && !z; look += 20) z = tr.zoneAt(b.s + look, 'median');
+      if (z) {
+        if (!this.fork || this.fork.s0 !== z.s0) {
+          const inside = tr.zoneAt(b.s, 'median') === z;
+          const daring = 0.25 + 0.5 * this.p.aggression + 0.25 * this.p.precision;
+          const side = inside ? (Math.sign(b.d - MEDIAN_D) || 1) as -1 | 1 : (this.rng.next() < daring ? z.risky! : -z.risky!) as -1 | 1;
+          this.fork = { s0: z.s0, side };
+        }
+        const side = this.fork.side;
+        const lo = side > 0 ? MEDIAN_D + 2.5 : -hw + 2.5, hi = side > 0 ? hw - 2.5 : MEDIAN_D - 2.5;
+        if (lane < lo || lane > hi) lane = side > 0 ? MEDIAN_D + hw * 0.45 : MEDIAN_D - hw * 0.45;
+        forkRange = [lo, hi];
+      }
+    }
     // keep away from broken-wall gaps
     if (w.destructible && w.mode !== 'fly') {
       for (const side of [-1, 1]) {
@@ -84,7 +105,8 @@ export class BotBrain {
     });
     if (ahead.some((p) => Math.abs(p.d - lane) < p.radius + 3.5)) {
       let bestLane = lane, bestCost = Infinity;
-      for (let c = -edge; c <= edge + 1e-6; c += 1) {
+      const [cLo, cHi] = forkRange ?? [-edge, edge];
+      for (let c = cLo; c <= cHi + 1e-6; c += 1) {
         if (ahead.some((p) => Math.abs(p.d - c) < p.radius + 3.5)) continue;
         const cost = Math.abs(c - lane) + Math.abs(c - b.d) * 0.5;
         if (cost < bestCost) { bestCost = cost; bestLane = c; }

@@ -77,6 +77,8 @@ export interface Bike {
   pitch: number;            // flight only: radians nose-up
   grounded: boolean;
   prevS: number; prevD: number;
+  /** on a boost pad last tick */
+  onPad?: boolean;
 
   state: BikeState;
   health: number;
@@ -137,7 +139,8 @@ export type GameEvent =
   | { type: 'wallBreak'; side: -1 | 1; panel: number; s: number; by: number }
   | { type: 'pillarHit'; index: number; hp: number }
   | { type: 'pillarBreak'; index: number; by: number }
-  | { type: 'repair'; what: 'wall' | 'pillar' };
+  | { type: 'repair'; what: 'wall' | 'pillar' }
+  | { type: 'boostPad'; bike: number };
 
 /** Result of a ripline raycast through the real (curved) track. */
 export interface RayHit {

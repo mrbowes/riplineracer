@@ -15,6 +15,8 @@ export interface PillarDef {
   d: number;
   radius?: number;
   height?: number;
+  /** low jersey block you can jump over (not a ripline anchor) */
+  block?: boolean;
 }
 
 export type TrackPiece = (
@@ -23,6 +25,12 @@ export type TrackPiece = (
   | { type: 'loop'; radius: number; sideShift?: number }
   | { type: 'ramp'; length: number; height?: number; launch?: number }
   | { type: 'gap'; length: number }
+  /**
+   * Route fork: a median splits the road. The risky side has a boost pad, a
+   * ramp over a gap and another pad on landing; the safe side is solid but
+   * rough (slower) with a few low blocks to weave through.
+   */
+  | { type: 'fork'; length: number; risky?: 'left' | 'right'; rise?: number; gap?: number; blocks?: boolean }
 ) & {
   /** Tunnel tracks: tube radius from this piece on (eases in over ~40m). */
   tubeRadius?: number;
@@ -45,9 +53,25 @@ export interface Feature {
   s1: number;
   launch?: number;
   height?: number;
+  /** only one side of a fork median: -1 = left of it, +1 = right */
+  lane?: -1 | 1;
 }
 
-export interface Pillar { s: number; d: number; radius: number; height: number }
+/** Non-hazard stretches: route medians, boost pads, rough surface. */
+export interface Zone {
+  type: 'median' | 'boost' | 'rough';
+  s0: number;
+  s1: number;
+  lane?: -1 | 1;
+  /** median: which side is the risky route */
+  risky?: -1 | 1;
+}
+
+export interface Pillar { s: number; d: number; radius: number; height: number; block?: boolean }
+
+/** lateral position of fork medians */
+export const MEDIAN_D = 0;
+export const MEDIAN_HALF = 0.45;
 
 export interface Frame { pos: V3; tan: V3; up: V3; right: V3 }
 
@@ -68,6 +92,7 @@ export class Track {
   readonly tunnel: boolean;
   readonly features: Feature[];
   readonly pillars: Pillar[];
+  readonly zones: Zone[];
   /** Position error that was closed by shearing the track (for diagnostics). */
   readonly closureError: number;
   readonly headingError: number;
@@ -88,6 +113,7 @@ export class Track {
     this.tunnel = !!def.tunnel;
     this.features = built.features;
     this.pillars = built.pillars;
+    this.zones = built.zones;
     this.closureError = built.closureError;
     this.headingError = built.headingError;
   }
@@ -167,15 +193,30 @@ export class Track {
     return this.up[a * 3 + 1] + (this.up[b * 3 + 1] - this.up[a * 3 + 1]) * t;
   }
 
-  featureAt(s: number): Feature | null {
+  /** Hazard at s. With d, one-lane hazards only count on their own side of the median. */
+  featureAt(s: number, d?: number): Feature | null {
     s = mod(s, this.length);
-    for (const f of this.features) if (s >= f.s0 && s < f.s1) return f;
+    for (const f of this.features) {
+      if (s < f.s0 || s >= f.s1) continue;
+      if (f.lane !== undefined && d !== undefined && Math.sign(d - MEDIAN_D || 1e-9) !== f.lane) continue;
+      return f;
+    }
     return null;
   }
 
-  /** Surface height at s (ramps rise), or null over a gap. */
-  groundAt(s: number): number | null {
-    const f = this.featureAt(s);
+  zoneAt(s: number, type: Zone['type'], d?: number): Zone | null {
+    s = mod(s, this.length);
+    for (const z of this.zones) {
+      if (z.type !== type || s < z.s0 || s >= z.s1) continue;
+      if (z.lane !== undefined && d !== undefined && Math.sign(d - MEDIAN_D || 1e-9) !== z.lane) continue;
+      return z;
+    }
+    return null;
+  }
+
+  /** Surface height at (s, d) (ramps rise), or null over a gap. Without d, any lane's hazard counts. */
+  groundAt(s: number, d?: number): number | null {
+    const f = this.featureAt(s, d);
     if (!f) return 0;
     if (f.type === 'gap') return null;
     if (f.type === 'ramp') return (f.height ?? 3) * ((mod(s, this.length) - f.s0) / (f.s1 - f.s0));
@@ -212,10 +253,11 @@ function build(def: TrackDef) {
     const i0 = pts.length - 1;
     switch (piece.type) {
       case 'straight':
+      case 'fork':
       case 'ramp':
       case 'gap': {
         const L = piece.length;
-        const rise = piece.type === 'straight' ? piece.rise ?? 0 : 0;
+        const rise = piece.type === 'straight' || piece.type === 'fork' ? piece.rise ?? 0 : 0;
         const n = Math.max(1, Math.ceil(L / BUILD_STEP));
         const base = v3copy(p);
         for (let k = 1; k <= n; k++) {
@@ -339,20 +381,46 @@ function build(def: TrackDef) {
   // ---- features & pillars ----
   const features: Feature[] = [];
   const pillars: Pillar[] = [];
+  const zones: Zone[] = [];
   for (const r of ranges) {
     const s0 = sArr[r.i0], s1 = sArr[r.i1];
     const pc = r.piece;
     if (pc.type === 'ramp') features.push({ type: 'ramp', s0, s1, launch: pc.launch ?? 0.28, height: pc.height ?? 3 });
     if (pc.type === 'gap') features.push({ type: 'gap', s0, s1 });
     if (pc.type === 'loop') features.push({ type: 'loop', s0, s1 });
+    if (pc.type === 'fork') {
+      const risky: -1 | 1 = pc.risky === 'left' ? -1 : 1;
+      const safe = -risky as -1 | 1;
+      const gapLen = pc.gap ?? 22;
+      zones.push({ type: 'median', s0: s0 + 12, s1: s1 - 12, risky });
+      // risky: pad -> ramp -> gap -> landing pad
+      const r0 = s0 + 55;
+      zones.push({ type: 'boost', s0: s0 + 25, s1: s0 + 45, lane: risky });
+      features.push({ type: 'ramp', s0: r0, s1: r0 + 28, launch: 0.3, height: 3.5, lane: risky });
+      features.push({ type: 'gap', s0: r0 + 28, s1: r0 + 28 + gapLen, lane: risky });
+      const land = r0 + 28 + gapLen + 18;
+      if (land + 20 < s1 - 15) zones.push({ type: 'boost', s0: land, s1: land + 20, lane: risky });
+      // safe: rough surface + a few low blocks to weave around
+      zones.push({ type: 'rough', s0: s0 + 30, s1: s1 - 30, lane: safe });
+      if (pc.blocks !== false) {
+        const hw = def.halfWidth;
+        const lanes = [0.3, 0.75, 0.45];
+        for (let k = 0, s = s0 + 70; s < s1 - 50; s += 55, k++) {
+          pillars.push({ s, d: safe * hw * lanes[k % lanes.length], radius: 1.3, height: 1.2, block: true });
+        }
+      }
+    }
     if ((pc.type === 'straight' || pc.type === 'turn') && pc.pillars) {
       for (const pd of pc.pillars) {
         // in tunnels, columns run floor to ceiling
-        pillars.push({ s: s0 + (s1 - s0) * pd.at, d: pd.d, radius: pd.radius ?? 1.6, height: pd.height ?? (def.tunnel ? 999 : 14) });
+        pillars.push(pd.block
+          ? { s: s0 + (s1 - s0) * pd.at, d: pd.d, radius: pd.radius ?? 1.3, height: pd.height ?? 1.2, block: true }
+          : { s: s0 + (s1 - s0) * pd.at, d: pd.d, radius: pd.radius ?? 1.6, height: pd.height ?? (def.tunnel ? 999 : 14) });
       }
     }
   }
   features.sort((a, b) => a.s0 - b.s0);
+  zones.sort((a, b) => a.s0 - b.s0);
 
-  return { length, n, pos, tan, up, right, curv, radius, features, pillars, closureError, headingError };
+  return { length, n, pos, tan, up, right, curv, radius, features, pillars, zones, closureError, headingError };
 }

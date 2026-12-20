@@ -15,7 +15,9 @@
     { "type": "loop", "radius": 26 },
     { "type": "straight", "length": 120 },
     { "type": "turn", "angle": 90, "radius": 110, "bank": 12, "rise": -18 },
-    { "type": "straight", "length": 465 },
+    { "type": "straight", "length": 95 },
+    { "type": "fork", "length": 270, "risky": "right" },
+    { "type": "straight", "length": 100 },
     { "type": "turn", "angle": 90, "radius": 110, "bank": 12 },
     { "type": "straight", "length": 100 }
   ]

@@ -31,7 +31,7 @@ const HI = (tex: THREE.Texture) => {
 };
 
 /** Tiny seeded RNG so generated art is stable between loads. */
-const srng = (seed: number) => () => {
+export const srng = (seed: number) => () => {
   seed = (seed * 1664525 + 1013904223) >>> 0;
   return seed / 4294967296;
 };

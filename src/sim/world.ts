@@ -2,7 +2,7 @@
 // fixed timestep: the same code can later run on a multiplayer server.
 
 import { CONFIG } from './config';
-import { Track } from './track';
+import { Track, MEDIAN_D, MEDIAN_HALF } from './track';
 import {
   Anchor, Bike, Debris, GameEvent, InputState, Loot, LootKind, RiplineState, DamageCause, RayHit, emptyInput,
 } from './types';
@@ -144,6 +144,8 @@ export class World {
       this.ripPhysics(b, dt);
       this.vertical(b, input, dt);
       this.collideWalls(b);
+      this.collideMedian(b);
+      this.surfaceZones(b, dt);
       this.collidePillars(b);
       this.checkLap(b);
       b.prevInput = input;
@@ -268,8 +270,8 @@ export class World {
   // ---------------------------------------------------------------- vertical / hazards
   protected vertical(b: Bike, input: InputState, dt: number) {
     const C = CONFIG, tr = this.track;
-    const groundPrev = tr.groundAt(b.prevS);
-    const ground = tr.groundAt(b.s);
+    const groundPrev = tr.groundAt(b.prevS, b.d);
+    const ground = tr.groundAt(b.s, b.d);
     const speed = Math.hypot(b.vs, b.vd);
 
     if (b.grounded) {
@@ -278,12 +280,12 @@ export class World {
         this.events.push({ type: 'jump', bike: b.id });
       } else if (ground === null) {
         // drove off a ramp lip (or straight into the gap)
-        const f = tr.featureAt(b.prevS);
+        const f = tr.featureAt(b.prevS, b.d);
         b.grounded = false;
         b.vh = f?.type === 'ramp' ? (f.launch ?? 0.28) * Math.max(0, b.vs) : 0;
         if (b.vh > 0) this.events.push({ type: 'launch', bike: b.id });
       } else if (groundPrev !== null && ground < groundPrev - 0.5) {
-        const f = tr.featureAt(b.prevS);
+        const f = tr.featureAt(b.prevS, b.d);
         b.grounded = false;
         b.vh = f?.type === 'ramp' ? (f.launch ?? 0.28) * Math.max(0, b.vs) : 0;
         if (b.vh > 0) this.events.push({ type: 'launch', bike: b.id });
@@ -339,6 +341,51 @@ export class World {
       if (dmg > 0) this.damage(b, dmg, null, 'wall');
       if (this.destructible && impact > D.wallMinImpact && b.h < 2) {
         this.hitWall(sgn, this.wallPanel(b.s), Math.min(D.wallHP * D.wallHitCap, impact * D.wallDamageK), b.lastAttacker?.id ?? b.id);
+      }
+    }
+  }
+
+  /** Fork medians: a low wall down the middle of the road. */
+  protected collideMedian(b: Bike) {
+    const tr = this.track;
+    if (!tr.zones.length) return;
+    const z = tr.zoneAt(b.s, 'median');
+    if (!z) return;
+    const C = CONFIG;
+    const gl = tr.groundAt(b.s, MEDIAN_D - 1), gr = tr.groundAt(b.s, MEDIAN_D + 1);
+    const top = Math.max(gl ?? 0, gr ?? 0) + 1.3;
+    if (b.h > top) return;
+    const min = MEDIAN_HALF + C.physics.bikeRadius;
+    const rel = b.d - MEDIAN_D;
+    if (Math.abs(rel) >= min) return;
+    // stay on the side you came from
+    const prevRel = b.prevD - MEDIAN_D;
+    const side = Math.abs(prevRel) > 0.05 ? Math.sign(prevRel) : (Math.sign(rel) || 1);
+    b.d = MEDIAN_D + side * min;
+    const impact = -b.vd * side;
+    if (impact > 0) {
+      b.vd = side * Math.abs(b.vd) * 0.25; // bounce away
+      b.vs *= 0.97;
+      const dmg = Math.max(0, impact - C.combat.wallDamageThreshold) * C.combat.wallDamageK;
+      if (dmg > 0) this.damage(b, dmg, null, 'wall');
+    }
+  }
+
+  /** Boost pads push you past top speed; rough tarmac drags you down. */
+  protected surfaceZones(b: Bike, dt: number) {
+    const tr = this.track;
+    if (!tr.zones.length || !b.grounded) return;
+    const Z = CONFIG.zones;
+    if (tr.zoneAt(b.s, 'boost', b.d)) {
+      const cap = b.stats.topSpeed * Z.boostPadTop;
+      if (b.vs < cap) b.vs = Math.min(cap, b.vs + Z.boostPadAccel * dt);
+      if (!b.onPad) this.events.push({ type: 'boostPad', bike: b.id });
+      b.onPad = true;
+    } else {
+      b.onPad = false;
+      if (tr.zoneAt(b.s, 'rough', b.d)) {
+        const cap = b.stats.topSpeed * Z.roughTop;
+        if (b.vs > cap) b.vs = Math.max(cap, b.vs - Z.roughDrag * dt);
       }
     }
   }
@@ -410,7 +457,7 @@ export class World {
     const D = CONFIG.destruction;
     const L = this.track.length;
     s = mod(s, L);
-    if (this.track.groundAt(s) === null) return; // falls into a gap
+    if (this.track.groundAt(s, d) === null) return; // falls into a gap
     this.debris.push({ id: this.nextDebrisId++, s, d, vs: this.rng.range(-3, 3), vd: this.rng.range(-3, 3), r: this.rng.range(0.45, 1.0), spin: this.rng.range(0, Math.PI * 2) });
     if (this.debris.length > D.debrisMax) this.debris.shift();
   }
@@ -453,7 +500,7 @@ export class World {
     // chunks pushed off a broken edge fall away
     for (let i = this.debris.length - 1; i >= 0; i--) {
       const p = this.debris[i];
-      if (Math.abs(p.d) > hw + 1 || this.track.groundAt(p.s) === null) { this.debris.splice(i, 1); this.destructionVersion++; }
+      if (Math.abs(p.d) > hw + 1 || this.track.groundAt(p.s, p.d) === null) { this.debris.splice(i, 1); this.destructionVersion++; }
     }
   }
 
@@ -566,7 +613,9 @@ export class World {
     const tr = this.track;
     if (b.s + 10 >= tr.length && b.passedHalf) { this.completeLap(b); b.passedHalf = false; }
     b.s = tr.safeS(b.s + 10);
-    b.d = 0; b.h = tr.groundAt(b.s) ?? 0; b.vh = 0; b.grounded = true;
+    const med = tr.zoneAt(b.s, 'median') ?? tr.zoneAt(b.s + 30, 'median');
+    b.d = med ? -(med.risky ?? 1) * tr.halfWidth * 0.5 : 0;
+    b.h = tr.groundAt(b.s, b.d) ?? 0; b.vh = 0; b.grounded = true;
     b.heading = 0; b.pitch = 0;
     b.vs = b.stats.topSpeed * 0.5; b.vd = 0;
     b.prevS = b.s; b.prevD = b.d;
@@ -658,7 +707,7 @@ export class World {
       const score = Math.abs(ang - R.preferredAngle) + (dist / range) * 0.6;
       if (score < bestScore) { bestScore = score; best = { anchor, s, d, dist }; }
     };
-    this.track.pillars.forEach((p, index) => { if (this.pillarHP[index] > 0) consider({ kind: 'pillar', index }, p.s, p.d); });
+    this.track.pillars.forEach((p, index) => { if (this.pillarHP[index] > 0 && !p.block) consider({ kind: 'pillar', index }, p.s, p.d); });
     if (this.allowBikeAnchors) {
       for (const o of this.bikes) if (o.id !== b.id && o.state === 'racing') consider({ kind: 'bike', id: o.id }, o.s, o.d);
     }
@@ -724,7 +773,7 @@ export class World {
       }
       for (let i = 0; i < tr.pillars.length; i++) {
         const pl = tr.pillars[i];
-        if (this.pillarHP[i] <= 0) continue;
+        if (this.pillarHP[i] <= 0 || pl.block) continue;
         const ds = wrapDelta(pl.s, q.s, L);
         if (Math.abs(ds) > pl.radius + 2) continue;
         if (Math.hypot(ds, q.d - pl.d) < pl.radius + R.aimPillarMargin && (tr.tunnel || (q.h > -0.5 && q.h < pl.height))) {
@@ -742,7 +791,7 @@ export class World {
           const d = Math.sign(q.d) * tr.halfWidth;
           return { anchor: { kind: 'wall', s: q.s, d }, kind: 'wall', s: q.s, d, h: q.h, dist: t };
         }
-        const g = tr.groundAt(q.s);
+        const g = tr.groundAt(q.s, q.d);
         if (g !== null && q.h < g - 0.3) {
           // grazing the road right next to the wall (e.g. the high side of a banked turn) still grabs the wall
           if (Math.abs(q.d) > tr.halfWidth - 3 && this.wallStanding(q.d, q.s)) {
@@ -929,11 +978,12 @@ export class World {
       const ap = this.anchorPos(r.anchor);
       if (!ap) continue;
       for (const v of this.bikes) {
+        if (!r.anchor || r.phase !== 'attached') break; // line was cut mid-loop (e.g. its wall panel blew out)
         if (v === o || v.state !== 'racing' || v.invulnTimer > 0) continue;
         if (r.anchor.kind === 'bike' && r.anchor.id === v.id) continue;
         const last = r.hitVictims.get(v.id);
         if (last !== undefined && this.time - last < 0.6) continue;
-        if (v.h - (this.track.groundAt(v.s) ?? 0) > R.barrierHeight) continue;
+        if (v.h - (this.track.groundAt(v.s, v.d) ?? 0) > R.barrierHeight) continue;
         // local coords relative to the victim's current s
         const ref = v.s;
         const P = (s: number) => wrapDelta(ref, s, L);
