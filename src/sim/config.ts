@@ -98,6 +98,27 @@ export const CONFIG = {
     deathPerkLoss: 'half' as 'none' | 'half' | 'all',
   },
 
+  /** Destructible walls & pillars (road tracks). */
+  destruction: {
+    wallPanel: 4,           // meters per wall panel
+    wallHP: 70,
+    wallHitCap: 0.75,       // one hit takes at most this fraction (so ≥2 hard hits)
+    wrecksBreakWall: 999,   // a rider wrecking against the barrier blows the panel out
+    wallDamageK: 2.0,       // panel damage per m/s of sideways impact
+    wallMinImpact: 6,       // gentler scrapes don't hurt the wall
+    pillarHP: 180,
+    pillarDamageK: 2.2,
+    repairMin: 300,         // seconds before a damaged/broken piece is rebuilt
+    repairMax: 600,
+    fallMargin: 1.5,        // how far past a broken wall before you go over the edge
+    debrisPerPanel: 3,
+    debrisPerPillar: 6,
+    debrisMax: 260,
+    debrisSlow: 0.93,       // speed kept when you clip a chunk
+    debrisDamage: 3,
+    debrisFriction: 2.5,
+  },
+
   /** Shift boost: limited tank that recharges. */
   boost: {
     capacity: 2.5,          // seconds of boost when full

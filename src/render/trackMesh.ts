@@ -24,6 +24,9 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
   // ---------- road ribbon (+ wall strips), skipping gaps ----------
   const road: number[] = [], roadUv: number[] = [], roadIdx: number[] = [];
   const wall: number[] = [], wallUv: number[] = [], wallIdx: number[] = [];
+  // per wall quad: [side 0|1, panel, first index into wallIdx] so broken panels can be cut out
+  const wallQuads: { side: 0 | 1; panel: number; at: number }[] = [];
+  const PANEL = 4;
   const skirt: number[] = [], skirtIdx: number[] = [];
   let prevValid = false;
   for (let i = 0; i <= n; i++) {
@@ -51,7 +54,10 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
       const a = base - 2, b = base - 1, c = base, d = base + 1;
       roadIdx.push(a, c, b, b, c, d);
       const wa = wb - 4;
+      const panel = Math.floor((s - ROAD_STEP / 2) / PANEL);
+      wallQuads.push({ side: 0, panel, at: wallIdx.length });
       wallIdx.push(wa, wb, wa + 1, wa + 1, wb, wb + 1);
+      wallQuads.push({ side: 1, panel, at: wallIdx.length });
       wallIdx.push(wa + 2, wa + 3, wb + 2, wa + 3, wb + 3, wb + 2);
       const sa = sb - 4;
       skirtIdx.push(sa, sa + 1, sb, sa + 1, sb + 1, sb, sa + 2, sb + 2, sa + 3, sa + 3, sb + 2, sb + 3);
@@ -80,12 +86,35 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
   wallGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wallUv, 2));
   wallGeo.setIndex(wallIdx);
   wallGeo.computeVertexNormals();
+  const wallCol = new Float32Array(wall.length).fill(1);
+  wallGeo.setAttribute('color', new THREE.BufferAttribute(wallCol, 3));
   const wallMat = toon({
     map: wallTex, emissiveMap: assets.texture('texture.wall.glow'), emissive: 0xffffff, emissiveIntensity: 0,
     transparent: true, opacity: P.wall.opacity, side: THREE.DoubleSide, depthWrite: false,
   });
   registerGlow(wallMat, 0.1, 1.6);
+  wallMat.vertexColors = true;
   const wallMesh = new THREE.Mesh(wallGeo, wallMat);
+  const fullIdx = Uint32Array.from(wallIdx);
+  /** Re-cut the barrier from the sim's per-panel HP: gone panels vanish, damaged ones scorch. */
+  const setWalls = (hp: [Float32Array, Float32Array], maxHP: number) => {
+    const out: number[] = [];
+    wallCol.fill(1);
+    for (const q of wallQuads) {
+      const arr = hp[q.side];
+      const h = arr[q.panel % arr.length];
+      if (h <= 0) continue;
+      const tri = fullIdx.subarray(q.at, q.at + 6);
+      for (const k of tri) out.push(k);
+      if (h < maxHP) {
+        const c = 0.2 + 0.6 * (h / maxHP); // darker + redder the closer it is to breaking
+        for (const k of tri) { wallCol[k * 3] = Math.min(wallCol[k * 3], 0.5 + 0.5 * c); wallCol[k * 3 + 1] = Math.min(wallCol[k * 3 + 1], c); wallCol[k * 3 + 2] = Math.min(wallCol[k * 3 + 2], c * 0.9); }
+      }
+    }
+    wallGeo.setIndex(out);
+    (wallGeo.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+  };
+  group.userData.setWalls = setWalls;
   wallMesh.receiveShadow = true;
   group.add(wallMesh);
 
@@ -117,6 +146,7 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
 
   // ---------- pillars (ripline anchors) ----------
   const pillarTex = assets.texture('texture.pillar');
+  const pillarViews: { whole: THREE.Group; stump: THREE.Object3D }[] = [];
   for (const p of track.pillars) {
     const pg = new THREE.Group();
     const geo = new THREE.CylinderGeometry(p.radius, p.radius * 1.15, p.height, 8, 1);
@@ -136,7 +166,16 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
     cap.position.y = p.height + 0.6; pg.add(cap);
     placeOnTrack(pg, track, p.s, p.d, 0);
     group.add(pg);
+    // what's left once it's smashed: a jagged stump
+    const stump = new THREE.Mesh(new THREE.CylinderGeometry(p.radius * 0.8, p.radius * 1.15, 1.6, 7, 1), toon({ color: P.support, roughness: 0.9 }));
+    stump.position.y = 0.8;
+    const sg = new THREE.Group(); sg.add(stump); placeOnTrack(sg, track, p.s, p.d, 0);
+    sg.visible = false; group.add(sg);
+    pillarViews.push({ whole: pg, stump: sg });
   }
+  group.userData.setPillars = (hp: Float32Array) => {
+    pillarViews.forEach((v, i) => { const up = hp[i] > 0; v.whole.visible = up; v.stump.visible = !up; });
+  };
 
   // ---------- street lamps (light up at night) ----------
   addStreetLamps(group, track);

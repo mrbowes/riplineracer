@@ -301,3 +301,58 @@ describe('tether damage', () => {
     expect(total).toBeLessThan(60);
   });
 });
+
+describe('destruction', () => {
+  const hw = track.halfWidth;
+  it('ramming a wall panel breaks it, leaves debris, and you can go over the edge', () => {
+    const w = new World(track, { seed: 3 });
+    const b = w.addBike('a', false, 0, 60, hw - 2);
+    b.invulnTimer = 0; b.vs = 20;
+    let broke = false, fell = false;
+    for (let i = 0; i < 60 * 3 && !fell; i++) {
+      if (b.state === 'racing' && b.grounded) b.vd = 30; // keep slamming sideways
+      b.health = 100;
+      w.step(DT, new Map([[b.id, { ...emptyInput(), throttle: 1 }]]));
+      if (w.events.some((e) => e.type === 'wallBreak')) broke = true;
+      if (b.state === 'falling') fell = true;
+    }
+    expect(broke).toBe(true);
+    expect(fell).toBe(true);
+    expect(w.debris.length).toBeGreaterThan(0);
+    expect(Array.from(w.wallHP[1]).some((hp) => hp <= 0)).toBe(true);
+  });
+
+  it('broken walls are rebuilt within 5-10 minutes', () => {
+    const w = new World(track, { seed: 4 });
+    (w as any).hitWall(-1, 10, 1000, 0);
+    expect(w.wallHP[0][10]).toBe(0);
+    expect(w.wallStanding(-1, 10.5 * CONFIG.destruction.wallPanel)).toBe(false);
+    run(w, 290, () => new Map());
+    expect(w.wallHP[0][10]).toBe(0);
+    run(w, 320, () => new Map());
+    expect(w.wallHP[0][10]).toBe(CONFIG.destruction.wallHP);
+  });
+
+  it('debris is a light obstacle: slows you a bit and gets kicked away', () => {
+    const w = new World(track, { seed: 5 });
+    const b = w.addBike('a', false, 0, 40, 0);
+    b.invulnTimer = 0; b.vs = 40;
+    w.debris.push({ id: 1, s: 52, d: 0, vs: 0, vd: 0, r: 0.6, spin: 0 });
+    const hp0 = b.health;
+    let minV = 99;
+    for (let i = 0; i < 40; i++) { w.step(DT, new Map([[b.id, { ...emptyInput() }]])); minV = Math.min(minV, b.vs); }
+    expect(w.debris[0]?.vs ?? 0).not.toBe(0);
+    expect(b.state).toBe('racing');
+    expect(hp0 - b.health).toBeLessThan(10);
+    expect(minV).toBeGreaterThan(30);
+  });
+
+  it('a pillar can be smashed and stops being an anchor', () => {
+    const w = new World(track, { seed: 6 });
+    if (!track.pillars.length) return; // this track has none
+    (w as any).hitPillar(0, 1e4, 0);
+    expect(w.pillarHP[0]).toBe(0);
+    expect(w.anchorPos({ kind: 'pillar', index: 0 })).toBeNull();
+  });
+});
+

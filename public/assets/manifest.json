@@ -39,6 +39,8 @@
     "audio.sfx.wreck":         { "type": "audio",   "path": "audio/wreck.ogg",      "placeholder": "synth:boom" },
     "audio.sfx.jump":          { "type": "audio",   "path": "audio/jump.ogg",       "placeholder": "synth:jump" },
     "audio.sfx.whip":          { "type": "audio",   "path": "audio/whip.ogg",       "placeholder": "synth:whip" },
+    "audio.sfx.smash":       { "type": "audio",   "path": "audio/smash.ogg",      "placeholder": "synth:smash" },
+    "audio.sfx.crack":       { "type": "audio",   "path": "audio/crack.ogg",      "placeholder": "synth:crack" },
     "audio.music.race":        { "type": "audio",   "path": "audio/music_race.ogg", "placeholder": "none" }
   }
 }

@@ -132,7 +132,12 @@ export type GameEvent =
   | { type: 'jump'; bike: number }
   | { type: 'launch'; bike: number }
   | { type: 'land'; bike: number; impact: number }
-  | { type: 'respawn'; bike: number };
+  | { type: 'respawn'; bike: number }
+  | { type: 'wallHit'; side: -1 | 1; panel: number; hp: number }
+  | { type: 'wallBreak'; side: -1 | 1; panel: number; s: number; by: number }
+  | { type: 'pillarHit'; index: number; hp: number }
+  | { type: 'pillarBreak'; index: number; by: number }
+  | { type: 'repair'; what: 'wall' | 'pillar' };
 
 /** Result of a ripline raycast through the real (curved) track. */
 export interface RayHit {
@@ -146,5 +151,8 @@ export interface RayHit {
 
 export type DamageCause = 'wall' | 'pillar' | 'bike' | 'line' | 'tether' | 'debris' | 'zone';
 export type LootKind = 'speed' | 'health';
+
+/** A chunk of broken wall/pillar lying on the road: a light obstacle. */
+export interface Debris { id: number; s: number; d: number; vs: number; vd: number; r: number; spin: number; cool?: number }
 
 export interface Loot { id: number; s: number; d: number; h: number; kind: LootKind; active: boolean; respawnAt: number }

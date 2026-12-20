@@ -9,6 +9,8 @@ import { World } from '../sim/world';
 import { Bike, GameEvent } from '../sim/types';
 import { Assets } from './assets';
 import { buildTrackMesh } from './trackMesh';
+import { DebrisView } from './debris';
+import { CONFIG } from '../sim/config';
 import { Environment } from './environment';
 import { BikeView, LootView, Particles, Pose } from './entities';
 import { CameraRig } from './camera';
@@ -30,6 +32,8 @@ export class GameRenderer {
   private bikes = new Map<number, BikeView>();
   private loot: LootView[] = [];
   private particles: Particles;
+  private debris!: DebrisView;
+  private seenDestruction = -1;
   private world!: World;
   focusId: number | null = null;
   private aimMarker: THREE.Sprite;
@@ -76,6 +80,7 @@ export class GameRenderer {
     this.scene.add(this.aimMarker);
     this.trackGroup = buildTrackMesh(world.track, assets);
     this.scene.add(this.trackGroup);
+    this.debris = new DebrisView(this.scene);
     this.env = new Environment(this.scene, world.track, assets, opts.environment ?? world.track.def.environment);
     this.bloom.threshold = P.id === 'coastal' ? 0.88 : 0.75;
     this.setWorld(world);
@@ -99,6 +104,7 @@ export class GameRenderer {
     for (const l of this.loot) this.scene.remove(l.group);
     this.loot = world.loot.map((l) => new LootView(this.scene, this.assets, l));
     this.rig.snap();
+    this.seenDestruction = -1;
   }
 
   resize() {
@@ -142,6 +148,27 @@ export class GameRenderer {
         this.rig.kick(10);
       } else if (e.type === 'land' && e.bike === this.focusId && e.impact > 12) {
         this.rig.shake(Math.min(0.8, e.impact / 40));
+      } else if (e.type === 'wallBreak' || e.type === 'wallHit') {
+        const tr = this.world.track;
+        const s = (e.panel + 0.5) * CONFIG.destruction.wallPanel;
+        const g = tr.groundAt(s) ?? 0;
+        const w = tr.worldPoint(s, e.side * tr.halfWidth, g + 0.7);
+        const at = new THREE.Vector3(w.x, w.y, w.z);
+        if (e.type === 'wallBreak') {
+          this.particles.burst(at, P.particles.boom, 90, 14);
+          this.particles.burst(at, 0xd8d0c4, 70, 9);
+          const f = this.focusId !== null ? this.world.bike(this.focusId) : undefined;
+          if (f && Math.abs(wrapDelta(f.s, s, tr.length)) < 30) this.rig.shake(0.9);
+        } else {
+          this.particles.burst(at, 0xd8d0c4, 24, 6);
+        }
+      } else if (e.type === 'pillarBreak' || e.type === 'pillarHit') {
+        const tr = this.world.track, p = tr.pillars[e.index];
+        if (p) {
+          const w = tr.worldPoint(p.s, p.d, (tr.groundAt(p.s) ?? 0) + 2);
+          const at = new THREE.Vector3(w.x, w.y, w.z);
+          this.particles.burst(at, e.type === 'pillarBreak' ? P.particles.boom : 0xd8d0c4, e.type === 'pillarBreak' ? 160 : 30, e.type === 'pillarBreak' ? 18 : 7);
+        }
       } else if (e.type === 'ripAttach') {
         const b = this.world.bike(e.bike);
         const p = b && this.anchorWorld(b);
@@ -173,6 +200,12 @@ export class GameRenderer {
     }
     for (const [id, v] of this.bikes) if (!live.has(id)) { v.dispose(); this.bikes.delete(id); }
     for (const l of this.loot) l.update(world.track, time);
+    if (world.destructionVersion !== this.seenDestruction) {
+      this.seenDestruction = world.destructionVersion;
+      this.trackGroup.userData.setWalls?.(world.wallHP, CONFIG.destruction.wallHP);
+      this.trackGroup.userData.setPillars?.(world.pillarHP);
+    }
+    this.debris.update(world);
     this.particles.update(dt);
 
     const focus = this.focusId !== null ? world.bike(this.focusId) : undefined;

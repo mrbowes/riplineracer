@@ -48,7 +48,7 @@ export class AudioManager {
     wind.start();
 
     // load any real sfx files
-    for (const id of ['rip_fire', 'rip_attach', 'hit', 'pickup', 'lap', 'wreck', 'jump', 'whip']) {
+    for (const id of ['rip_fire', 'rip_attach', 'hit', 'pickup', 'lap', 'wreck', 'jump', 'whip', 'smash', 'crack']) {
       const url = this.assets.audioUrl('audio.sfx.' + id);
       if (!url) continue;
       try {
@@ -83,7 +83,7 @@ export class AudioManager {
     this.windGain.gain.setTargetAtTime(active ? Math.max(0, r - 0.3) * 0.25 : 0, t, 0.1);
   }
 
-  play(id: 'rip_fire' | 'rip_attach' | 'hit' | 'pickup' | 'lap' | 'wreck' | 'jump' | 'whip', vol = 1) {
+  play(id: 'rip_fire' | 'rip_attach' | 'hit' | 'pickup' | 'lap' | 'wreck' | 'jump' | 'whip' | 'smash' | 'crack', vol = 1) {
     const ctx = this.ctx;
     if (!ctx) return;
     const buf = this.buffers.get(id);
@@ -117,6 +117,8 @@ export class AudioManager {
       case 'wreck': noise(0.9, 0.8, 600); tone('sawtooth', 120, 30, 0.8, 0.3); break;
       case 'jump': tone('triangle', 200, 500, 0.15, 0.2); break;
       case 'whip': tone('sawtooth', 300, 1600, 0.25, 0.18); noise(0.2, 0.2, 5000); break;
+      case 'smash': noise(0.6, 0.7, 450); noise(0.35, 0.4, 2400); tone('square', 90, 40, 0.4, 0.2); break;
+      case 'crack': noise(0.12, 0.35, 1800); break;
     }
   }
 }

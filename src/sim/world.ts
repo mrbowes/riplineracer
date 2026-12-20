@@ -4,7 +4,7 @@
 import { CONFIG } from './config';
 import { Track } from './track';
 import {
-  Anchor, Bike, GameEvent, InputState, Loot, LootKind, RiplineState, DamageCause, RayHit, emptyInput,
+  Anchor, Bike, Debris, GameEvent, InputState, Loot, LootKind, RiplineState, DamageCause, RayHit, emptyInput,
 } from './types';
 import { UPGRADES, UpgradeId, computeStats, rollOffer } from './upgrades';
 import { Rng, V3, clamp, lerp, mod, projT, side2, wrapAngle, wrapDelta } from '../shared/math';
@@ -28,6 +28,15 @@ export class World {
   readonly mode: 'drive' | 'fly' = 'drive';
   readonly bikes: Bike[] = [];
   readonly loot: Loot[] = [];
+  // ---- destruction state (one number per wall panel / pillar: cheap to network) ----
+  readonly destructible: boolean;
+  readonly wallHP: [Float32Array, Float32Array];   // [left, right]
+  readonly pillarHP: Float32Array;
+  readonly debris: Debris[] = [];
+  /** bumps whenever anything breaks/repairs/gets hit (renderer re-syncs) */
+  destructionVersion = 0;
+  private repairs: { kind: 'wall' | 'pillar'; side: number; i: number; at: number }[] = [];
+  private nextDebrisId = 1;
   readonly events: GameEvent[] = [];
   allowBikeAnchors: boolean;
   time = 0;
@@ -41,6 +50,10 @@ export class World {
     this.allowBikeAnchors = opts.allowBikeAnchors ?? CONFIG.ripline.allowBikeAnchors;
     this.raceDuration = opts.raceDuration ?? CONFIG.race.durationMinutes * 60;
     this.raceElapsed = opts.raceElapsed ?? 0;
+    this.destructible = !track.tunnel;
+    const panels = Math.ceil(track.length / CONFIG.destruction.wallPanel);
+    this.wallHP = [new Float32Array(panels).fill(CONFIG.destruction.wallHP), new Float32Array(panels).fill(CONFIG.destruction.wallHP)];
+    this.pillarHP = new Float32Array(track.pillars.length).fill(CONFIG.destruction.pillarHP);
     for (let i = 0; i < CONFIG.loot.count; i++) {
       const l: Loot = { id: i, s: 0, d: 0, h: 0, kind: 'speed', active: false, respawnAt: 0 };
       this.placeLoot(l);
@@ -83,7 +96,7 @@ export class World {
   /** Strip-space position of an anchor, or null if it no longer exists. */
   /** h is only set when the anchor has a height that matters (flight mode). */
   anchorPos(a: Anchor): { s: number; d: number; h?: number } | null {
-    if (a.kind === 'pillar') { const p = this.track.pillars[a.index]; return p ? { s: p.s, d: p.d } : null; }
+    if (a.kind === 'pillar') { const p = this.track.pillars[a.index]; return p && this.pillarHP[a.index] > 0 ? { s: p.s, d: p.d } : null; }
     if (a.kind === 'wall') return { s: a.s, d: a.d, h: a.h };
     const t = this.bike(a.id);
     if (!t || t.state !== 'racing') return null;
@@ -137,6 +150,8 @@ export class World {
     }
 
     this.collideBikes();
+    this.updateDebris(dt);
+    this.updateRepairs();
     this.checkBarriers();
     this.updateLoot();
   }
@@ -300,25 +315,153 @@ export class World {
   }
 
   // ---------------------------------------------------------------- collisions
+  /** Wall panel index at s (and whether that panel is still standing). */
+  wallPanel(s: number) { return Math.floor(mod(s, this.track.length) / CONFIG.destruction.wallPanel) % this.wallHP[0].length; }
+  wallStanding(side: number, s: number) { return !this.destructible || this.wallHP[side < 0 ? 0 : 1][this.wallPanel(s)] > 0; }
+
   protected collideWalls(b: Bike) {
-    const C = CONFIG;
-    const lim = this.track.halfWidth - C.physics.bikeRadius;
-    if (b.d > lim || b.d < -lim) {
-      const sgn = Math.sign(b.d);
-      b.d = sgn * lim;
-      const impact = b.vd * sgn;
-      if (impact > 0) {
-        b.vd = -b.vd * 0.25;
-        b.vs *= 0.97;
-        const dmg = Math.max(0, impact - C.combat.wallDamageThreshold) * C.combat.wallDamageK;
-        if (dmg > 0) this.damage(b, dmg, null, 'wall');
+    const C = CONFIG, D = C.destruction;
+    const hw = this.track.halfWidth;
+    const lim = hw - C.physics.bikeRadius;
+    if (b.d <= lim && b.d >= -lim) return;
+    const sgn = Math.sign(b.d) as -1 | 1;
+    if (!this.wallStanding(sgn, b.s)) {
+      // wall's gone: nothing between you and the drop
+      if (Math.abs(b.d) > hw + D.fallMargin && b.grounded) this.startFall(b);
+      return;
+    }
+    b.d = sgn * lim;
+    const impact = b.vd * sgn;
+    if (impact > 0) {
+      b.vd = -b.vd * 0.25;
+      b.vs *= 0.97;
+      const dmg = Math.max(0, impact - C.combat.wallDamageThreshold) * C.combat.wallDamageK;
+      if (dmg > 0) this.damage(b, dmg, null, 'wall');
+      if (this.destructible && impact > D.wallMinImpact && b.h < 2) {
+        this.hitWall(sgn, this.wallPanel(b.s), Math.min(D.wallHP * D.wallHitCap, impact * D.wallDamageK), b.lastAttacker?.id ?? b.id);
       }
+    }
+  }
+
+  protected hitWall(side: -1 | 1, panel: number, amount: number, by: number) {
+    const D = CONFIG.destruction;
+    const arr = this.wallHP[side < 0 ? 0 : 1];
+    if (arr[panel] <= 0) return;
+    const wasFull = arr[panel] >= D.wallHP;
+    arr[panel] = Math.max(0, arr[panel] - amount);
+    this.destructionVersion++;
+    if (wasFull) this.scheduleRepair('wall', side, panel);
+    if (arr[panel] <= 0) {
+      const s = (panel + 0.5) * D.wallPanel;
+      for (let k = 0; k < D.debrisPerPanel; k++) {
+        this.spawnDebris(s + this.rng.range(-2, 2), side * (this.track.halfWidth - this.rng.range(0.6, 3.5)));
+      }
+      for (const o of this.bikes) {
+        const an = o.rip.anchor;
+        if (an?.kind === 'wall' && Math.sign(an.d) === side && this.wallPanel(an.s) === panel) this.releaseRip(o, false);
+      }
+      this.events.push({ type: 'wallBreak', side, panel, s, by });
+    } else {
+      this.events.push({ type: 'wallHit', side, panel, hp: arr[panel] });
+    }
+  }
+
+  protected hitPillar(i: number, amount: number, by: number) {
+    const D = CONFIG.destruction;
+    if (this.pillarHP[i] <= 0) return;
+    const wasFull = this.pillarHP[i] >= D.pillarHP;
+    this.pillarHP[i] = Math.max(0, this.pillarHP[i] - amount);
+    this.destructionVersion++;
+    if (wasFull) this.scheduleRepair('pillar', 0, i);
+    if (this.pillarHP[i] <= 0) {
+      const p = this.track.pillars[i];
+      for (let k = 0; k < D.debrisPerPillar; k++) {
+        const a = this.rng.range(0, Math.PI * 2), r = p.radius + this.rng.range(0, 3);
+        this.spawnDebris(p.s + Math.cos(a) * r, p.d + Math.sin(a) * r);
+      }
+      // anyone swinging on it is let go
+      for (const o of this.bikes) if (o.rip.anchor?.kind === 'pillar' && o.rip.anchor.index === i) this.releaseRip(o, false);
+      this.events.push({ type: 'pillarBreak', index: i, by });
+    } else {
+      this.events.push({ type: 'pillarHit', index: i, hp: this.pillarHP[i] });
+    }
+  }
+
+  private scheduleRepair(kind: 'wall' | 'pillar', side: number, i: number) {
+    const D = CONFIG.destruction;
+    this.repairs.push({ kind, side, i, at: this.time + this.rng.range(D.repairMin, D.repairMax) });
+  }
+
+  private updateRepairs() {
+    if (!this.repairs.length) return;
+    const D = CONFIG.destruction;
+    for (let k = this.repairs.length - 1; k >= 0; k--) {
+      const r = this.repairs[k];
+      if (this.time < r.at) continue;
+      if (r.kind === 'wall') this.wallHP[r.side < 0 ? 0 : 1][r.i] = D.wallHP;
+      else this.pillarHP[r.i] = D.pillarHP;
+      this.repairs.splice(k, 1);
+      this.destructionVersion++;
+      this.events.push({ type: 'repair', what: r.kind });
+    }
+  }
+
+  protected spawnDebris(s: number, d: number) {
+    const D = CONFIG.destruction;
+    const L = this.track.length;
+    s = mod(s, L);
+    if (this.track.groundAt(s) === null) return; // falls into a gap
+    this.debris.push({ id: this.nextDebrisId++, s, d, vs: this.rng.range(-3, 3), vd: this.rng.range(-3, 3), r: this.rng.range(0.45, 1.0), spin: this.rng.range(0, Math.PI * 2) });
+    if (this.debris.length > D.debrisMax) this.debris.shift();
+  }
+
+  /** Chunks slide to a stop; riders who clip them get slowed and scratched, and kick them along. */
+  private updateDebris(dt: number) {
+    if (!this.debris.length) return;
+    const D = CONFIG.destruction, L = this.track.length, hw = this.track.halfWidth;
+    for (const p of this.debris) {
+      if (p.cool) p.cool = Math.max(0, p.cool - dt);
+      if (p.vs !== 0 || p.vd !== 0) {
+        p.s = mod(p.s + p.vs * dt, L); p.d += p.vd * dt;
+        const k = Math.exp(-D.debrisFriction * dt);
+        p.vs *= k; p.vd *= k;
+        if (Math.abs(p.vs) + Math.abs(p.vd) < 0.05) { p.vs = 0; p.vd = 0; }
+        if (Math.abs(p.d) > hw - p.r && this.wallStanding(p.d, p.s)) { p.d = Math.sign(p.d) * (hw - p.r); p.vd = -p.vd * 0.3; }
+      }
+    }
+    for (const b of this.bikes) {
+      if (b.state !== 'racing' || b.h > 1.2) continue;
+      for (const p of this.debris) {
+        if (p.cool) continue;
+        const dx = wrapDelta(p.s, b.s, L);
+        if (Math.abs(dx) > 2) continue;
+        const dy = b.d - p.d;
+        const dist = Math.hypot(dx, dy), min = p.r + CONFIG.physics.bikeRadius * 0.6;
+        if (dist >= min) continue;
+        const sp = Math.hypot(b.vs, b.vd);
+        if (sp < 4) continue;
+        // kick the chunk ahead/aside and lose a little speed
+        const nx = dist > 1e-3 ? -dx / dist : 1, ny = dist > 1e-3 ? -dy / dist : 0;
+        const side = Math.abs(ny) > 0.2 ? Math.sign(ny) : (this.rng.next() < 0.5 ? -1 : 1);
+        p.vs = b.vs * 0.8 + nx * 4; p.vd = b.vd * 0.5 + side * 9;
+        p.cool = 0.6;
+        p.s = mod(p.s + nx * (min - dist), L); p.d += ny * (min - dist);
+        b.vs *= D.debrisSlow; b.vd *= D.debrisSlow;
+        if (sp > 25) this.damage(b, D.debrisDamage, null, 'debris');
+      }
+    }
+    // chunks pushed off a broken edge fall away
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const p = this.debris[i];
+      if (Math.abs(p.d) > hw + 1 || this.track.groundAt(p.s) === null) { this.debris.splice(i, 1); this.destructionVersion++; }
     }
   }
 
   protected collidePillars(b: Bike) {
     const C = CONFIG, L = this.track.length;
-    for (const p of this.track.pillars) {
+    for (let pi = 0; pi < this.track.pillars.length; pi++) {
+      const p = this.track.pillars[pi];
+      if (this.pillarHP[pi] <= 0) continue;
       const dx = wrapDelta(p.s, b.s, L);
       if (Math.abs(dx) > p.radius + 3) continue;
       const dy = b.d - p.d;
@@ -333,6 +476,7 @@ export class World {
         b.vs *= 0.85; b.vd *= 0.85;
         const dmg = -vn * C.combat.pillarDamageK;
         if (dmg > 2) this.damage(b, dmg, null, 'pillar');
+        if (this.destructible && -vn > C.destruction.wallMinImpact) this.hitPillar(pi, -vn * C.destruction.pillarDamageK, b.lastAttacker?.id ?? b.id);
       }
     }
   }
@@ -412,6 +556,10 @@ export class World {
     this.releaseRip(v, false);
     for (const o of this.bikes) if (o.rip.anchor?.kind === 'bike' && o.rip.anchor.id === v.id) this.releaseRip(o, false);
     this.events.push({ type: 'wrecked', victim: v.id, killer: killer?.id ?? null, cause, points });
+    // a bike blowing up against the barrier takes a chunk of it out
+    if (this.destructible && cause !== 'fell' && Math.abs(v.d) > this.track.halfWidth - 3 && v.h < 2) {
+      this.hitWall(Math.sign(v.d) as -1 | 1, this.wallPanel(v.s), C.destruction.wrecksBreakWall, killer?.id ?? v.id);
+    }
   }
 
   protected respawn(b: Bike) {
@@ -510,7 +658,7 @@ export class World {
       const score = Math.abs(ang - R.preferredAngle) + (dist / range) * 0.6;
       if (score < bestScore) { bestScore = score; best = { anchor, s, d, dist }; }
     };
-    this.track.pillars.forEach((p, index) => consider({ kind: 'pillar', index }, p.s, p.d));
+    this.track.pillars.forEach((p, index) => { if (this.pillarHP[index] > 0) consider({ kind: 'pillar', index }, p.s, p.d); });
     if (this.allowBikeAnchors) {
       for (const o of this.bikes) if (o.id !== b.id && o.state === 'racing') consider({ kind: 'bike', id: o.id }, o.s, o.d);
     }
@@ -528,6 +676,7 @@ export class World {
       const t = (wd - b.d) / diry;
       if (t > 1 && t <= range) {
         const s = mod(b.s + dirx * t, L);
+        if (!this.wallStanding(side, s)) return null;
         return { anchor: { kind: 'wall', s, d: wd }, s, d: wd, dist: t };
       }
     }
@@ -575,6 +724,7 @@ export class World {
       }
       for (let i = 0; i < tr.pillars.length; i++) {
         const pl = tr.pillars[i];
+        if (this.pillarHP[i] <= 0) continue;
         const ds = wrapDelta(pl.s, q.s, L);
         if (Math.abs(ds) > pl.radius + 2) continue;
         if (Math.hypot(ds, q.d - pl.d) < pl.radius + R.aimPillarMargin && (tr.tunnel || (q.h > -0.5 && q.h < pl.height))) {
@@ -588,14 +738,14 @@ export class World {
           return { anchor: { kind: 'wall', s: q.s, d: q.d * k, h: q.h * k }, kind: 'wall', s: q.s, d: q.d * k, h: q.h * k, dist: t };
         }
       } else {
-        if (Math.abs(q.d) >= tr.halfWidth && q.h < 12) {
+        if (Math.abs(q.d) >= tr.halfWidth && q.h < 12 && this.wallStanding(q.d, q.s)) {
           const d = Math.sign(q.d) * tr.halfWidth;
           return { anchor: { kind: 'wall', s: q.s, d }, kind: 'wall', s: q.s, d, h: q.h, dist: t };
         }
         const g = tr.groundAt(q.s);
         if (g !== null && q.h < g - 0.3) {
           // grazing the road right next to the wall (e.g. the high side of a banked turn) still grabs the wall
-          if (Math.abs(q.d) > tr.halfWidth - 3) {
+          if (Math.abs(q.d) > tr.halfWidth - 3 && this.wallStanding(q.d, q.s)) {
             const d = Math.sign(q.d) * tr.halfWidth;
             return { anchor: { kind: 'wall', s: q.s, d }, kind: 'wall', s: q.s, d, h: q.h, dist: t };
           }

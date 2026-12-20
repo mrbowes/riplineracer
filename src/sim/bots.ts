@@ -68,8 +68,17 @@ export class BotBrain {
     const k = tr.curvatureAt(b.s + speed * 0.5);
     const edge = (w.mode === 'fly' ? tr.radiusAt(b.s + speed * 0.6) - 3 : hw - 2.5);
     let lane = clamp(this.targetLane + Math.sign(k) * Math.min(4, Math.abs(k) * 300), -edge, edge);
+    // keep away from broken-wall gaps
+    if (w.destructible && w.mode !== 'fly') {
+      for (const side of [-1, 1]) {
+        for (const look of [0, speed * 0.5, speed]) {
+          if (!w.wallStanding(side, b.s + look)) { lane = side < 0 ? Math.max(lane, -hw + 4.5) : Math.min(lane, hw - 4.5); break; }
+        }
+      }
+    }
     // dodge columns ahead: pick the clear lane closest to where we want to be
-    const ahead = tr.pillars.filter((p) => {
+    const ahead = tr.pillars.filter((p, i) => {
+      if (w.pillarHP[i] <= 0) return false;
       const a = wrapDelta(b.s, p.s, L);
       return a > -2 && a < 25 + speed * 1.1;
     });
@@ -113,7 +122,7 @@ export class BotBrain {
     if (this.plan === 'none' && r.phase === 'ready') {
       // swing around an upcoming pillar
       tr.pillars.forEach((p, i) => {
-        if (this.plan !== 'none' || i === this.consideredPillar) return;
+        if (this.plan !== 'none' || i === this.consideredPillar || w.pillarHP[i] <= 0) return;
         const ahead = wrapDelta(b.s, p.s, L);
         const lat = p.d - b.d;
         if (ahead > 10 && ahead < 30 && Math.abs(lat) > 3 && Math.abs(lat) < 12) {

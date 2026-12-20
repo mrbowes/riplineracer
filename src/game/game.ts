@@ -1,3 +1,4 @@
+import { wrapDelta } from '../shared/math';
 // Glue: fixed-timestep loop that feeds inputs into the World, then renders,
 // updates the HUD and plays audio. Also handles joining, race resets and saves.
 
@@ -270,6 +271,13 @@ export class Game {
         case 'jump': case 'launch': if (mine) this.audio.play('jump', 0.7); break;
         case 'damage': if (e.victim === me || e.attacker === me) this.audio.play('hit', Math.min(1, e.amount / 30)); break;
         case 'wrecked': if (e.victim === me || e.killer === me) this.audio.play('wreck'); break;
+        case 'wallBreak': case 'pillarBreak': {
+          const p = this.world.bike(me ?? -1);
+          const s = e.type === 'wallBreak' ? e.s : this.world.track.pillars[e.index]?.s ?? 0;
+          if (p) { const dist = Math.abs(wrapDelta(p.s, s, this.world.track.length)); if (dist < 60) this.audio.play('smash', 1 - dist / 70); }
+          break;
+        }
+        case 'wallHit': { const p = this.world.bike(me ?? -1); if (p && Math.abs(wrapDelta(p.s, (e.panel + 0.5) * 4, this.world.track.length)) < 12) this.audio.play('crack', 0.6); break; }
       }
     }
     // persistent credits
