@@ -38,6 +38,9 @@ export interface RiplineState {
   side: -1 | 1;
   /** fired with the mouse (held with aimFire) rather than Q/E */
   aimed: boolean;
+  /** seconds a rider has been held on this line (tether damage ramps with it) */
+  tetherTime: number;
+  tetherAcc: number;
   anchor: Anchor | null;
   /** projectile flight */
   flightTime: number;
@@ -141,7 +144,7 @@ export interface RayHit {
   dist: number;
 }
 
-export type DamageCause = 'wall' | 'pillar' | 'bike' | 'line';
+export type DamageCause = 'wall' | 'pillar' | 'bike' | 'line' | 'tether' | 'debris' | 'zone';
 export type LootKind = 'speed' | 'health';
 
 export interface Loot { id: number; s: number; d: number; h: number; kind: LootKind; active: boolean; respawnAt: number }

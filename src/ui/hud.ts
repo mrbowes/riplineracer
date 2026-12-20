@@ -61,7 +61,7 @@ export class Hud {
     };
     for (const e of events) {
       if (e.type === 'wrecked') {
-        const how = e.cause === 'fell' ? 'knocked off' : e.cause === 'line' ? 'clotheslined' : 'wrecked';
+        const how = e.cause === 'fell' ? 'knocked off' : e.cause === 'line' ? 'clotheslined' : e.cause === 'tether' ? 'reeled in' : 'wrecked';
         if (e.killer !== null) this.feed(`${name(e.killer)} ${how} ${name(e.victim)} <span style="color:#ffcf2b">+${e.points}</span>`);
         else this.feed(`${name(e.victim)} ${e.cause === 'fell' ? 'fell off' : 'crashed'}`);
         if (e.victim === me) {
@@ -90,6 +90,19 @@ export class Hud {
     }
   }
 
+  /** Red pulse + "jump to cut" warning while someone has a line on you. */
+  private tetherUi(w: World, me: Bike) {
+    let heat = 0;
+    for (const o of w.bikes) {
+      const r = o.rip;
+      if (r.phase === 'attached' && r.anchor?.kind === 'bike' && r.anchor.id === me.id) heat = Math.max(heat, Math.min(1, r.tetherTime / CONFIG.ripline.maxAttachTime));
+      if (r.phase === 'flying' && r.anchor?.kind === 'bike' && r.anchor.id === me.id) heat = Math.max(heat, 0.05);
+    }
+    const el = $('tether-warn');
+    el.classList.toggle('hidden', heat <= 0);
+    if (heat > 0) el.style.setProperty('--heat', heat.toFixed(2));
+  }
+
   update(w: World, me: Bike | undefined, credits: number) {
     const now = performance.now();
     $('h-race').textContent = fmtClock(w.raceRemaining);
@@ -106,6 +119,7 @@ export class Hud {
     this.ripUi('rip-q', me, -1);
     this.ripUi('rip-e', me, 1);
     this.offerUi(w, me);
+    this.tetherUi(w, me);
 
     if (now - this.lastUpdate < 100) return;
     this.lastUpdate = now;

@@ -17,7 +17,7 @@ export interface WorldOptions {
 }
 
 const newRip = (): RiplineState => ({
-  phase: 'ready', side: 1, aimed: false, anchor: null, flightTime: 0, flightDuration: 0, ropeLen: 0, targetLen: 0,
+  phase: 'ready', side: 1, aimed: false, tetherTime: 0, tetherAcc: 0, anchor: null, flightTime: 0, flightDuration: 0, ropeLen: 0, targetLen: 0,
   attachTime: 0, swept: 0, lastDir: [1, 0, 0], cooldown: 0, cooldownMax: 1, hitVictims: new Map(),
   prevAnchorS: 0, prevAnchorD: 0,
 });
@@ -655,6 +655,7 @@ export class World {
       : r.aimed ? Math.min(dist, Math.max(10, dist * R.aimWallReel)) // aimed wall shots pull you in a little
       : dist; // Q/E wall lines don't reel: they're clotheslines / corner whips
     r.swept = 0;
+    r.tetherTime = 0; r.tetherAcc = 0;
     r.lastDir = [dx / (dist || 1), dy / (dist || 1), dz / (dist || 1)];
     r.hitVictims.clear();
     r.prevAnchorS = ap.s; r.prevAnchorD = ap.d;
@@ -727,6 +728,16 @@ export class World {
     }
 
     const tether = r.anchor.kind === 'bike' ? this.bike(r.anchor.id) : undefined;
+    if (tether) {
+      // the longer you hold a rider, the harder it bites (applied in small chunks)
+      r.tetherTime += dt;
+      r.tetherAcc += R.tetherDamageRamp * r.tetherTime * dt;
+      if (r.tetherAcc >= 2.5) {
+        const amt = r.tetherAcc; r.tetherAcc = 0;
+        this.damage(tether, amt, b.id, 'tether');
+        if (tether.state !== 'racing') { this.releaseRip(b, false); return; }
+      }
+    }
     if (dist > r.ropeLen) {
       const nx = dx / dist, ny = dy / dist, nz = dz / dist;
       const excess = dist - r.ropeLen;

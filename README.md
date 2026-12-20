@@ -107,7 +107,7 @@ Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike thr
 | `?mode=fly` | Flight mode (underwater tunnel) |
 | `?palette=neon` / `?palette=coastal` | Try a color palette without changing your saved setting |
 | `?env=underwater` / `?env=alien` | Preview the other environment palettes |
-| `?pixel=1` | Full resolution (default `0.5` gives the chunky retro look) |
+| `?pixel=0.5` | Render scale (default: full resolution, capped at 1.5× on high-DPI screens; `0.5` gives the old chunky look) |
 | `?bloom=0` | Turns off glow (faster on weak GPUs) |
 | `?time=7` | Start races at 7:00 (any hour 0–24) |
 | `?shadows=0` / `?shadows=1` | Force real-time shadows off / on |

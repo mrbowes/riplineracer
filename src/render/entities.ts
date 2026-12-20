@@ -202,8 +202,17 @@ export class BikeView {
         m.quaternion.setFromUnitVectors(UP, dir);
         m.scale.set(1, len, 1);
       }
-      const pulse = r.phase === 'attached' ? 0.25 + Math.sin(time * 30) * 0.08 : 0.15;
-      (this.ropeGlow.material as THREE.MeshBasicMaterial).opacity = pulse;
+      // tethering a rider: the line heats up from your color to red to white-hot
+      const heat = r.anchor?.kind === 'bike' && r.phase === 'attached' ? Math.min(1, r.tetherTime / 4) : 0;
+      const pulse = r.phase === 'attached' ? 0.25 + Math.sin(time * (30 + heat * 40)) * (0.08 + heat * 0.15) + heat * 0.4 : 0.15;
+      (this.ropeGlow.material as THREE.MeshBasicMaterial).opacity = Math.min(0.95, pulse);
+      const base = new THREE.Color(this.color);
+      const hot = heat < 0.6 ? base.lerp(new THREE.Color(0xff3020), heat / 0.6) : new THREE.Color(0xff3020).lerp(new THREE.Color(0xfff0d0), (heat - 0.6) / 0.4);
+      (this.ropeGlow.material as THREE.MeshBasicMaterial).color.copy(hot);
+      (this.rope.material as THREE.MeshBasicMaterial).color.copy(hot).multiplyScalar(2.5);
+      const thick = 1 + heat * 1.8 + (heat > 0 ? Math.sin(time * 50) * 0.2 * heat : 0);
+      this.rope.scale.x = this.rope.scale.z = thick;
+      this.ropeGlow.scale.x = this.ropeGlow.scale.z = thick;
     } else {
       this.rope.visible = this.ropeGlow.visible = false;
     }

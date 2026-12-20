@@ -57,6 +57,11 @@ export const CONFIG = {
     barrierBaseDamage: 35,
     barrierSpeedDamage: 0.25,
     barrierSpeedKeep: 0.45,
+    /**
+     * Tethering a rider hurts them, ramping up the longer you hold:
+     * damage/sec = tetherDamageRamp * secondsHeld. 6.25 -> a full 4s hold = 50 damage.
+     */
+    tetherDamageRamp: 6.25,
     /** Mouse-aimed shots: walls reel in to this fraction of the hit distance (min 10m) */
     aimWallReel: 0.8,
     /** Mouse-aimed shots can latch onto riders even when allowBikeAnchors is off */

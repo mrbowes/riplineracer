@@ -127,7 +127,7 @@ export class GameRenderer {
     for (const e of events) {
       if (e.type === 'damage') {
         const v = this.bikes.get(e.victim);
-        if (v) this.particles.burst(v.worldPos.clone().addScaledVector(v.worldUp, 0.8), e.cause === 'line' ? P.particles.line : P.particles.hit, Math.min(60, 8 + e.amount), 9);
+        if (v) this.particles.burst(v.worldPos.clone().addScaledVector(v.worldUp, 0.8), e.cause === 'line' ? P.particles.line : e.cause === 'tether' ? 0xff3020 : P.particles.hit, Math.min(60, (e.cause === 'tether' ? 4 : 8) + e.amount), e.cause === 'tether' ? 6 : 9);
         if (e.victim === this.focusId) this.rig.shake(Math.min(1.2, e.amount / 30));
       } else if (e.type === 'wrecked') {
         const v = this.bikes.get(e.victim);

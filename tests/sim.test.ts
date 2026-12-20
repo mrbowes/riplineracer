@@ -278,3 +278,26 @@ describe('mouse-aimed ripline', () => {
     expect(hit!.h).toBeGreaterThan(3);
   });
 });
+
+describe('tether damage', () => {
+  it('ramps: a full 4s hold does ~50 damage, early seconds hurt less', () => {
+    const w = new World(track, { seed: 1 });
+    const a = w.addBike('a', false, 0, 20, -4);
+    const t = w.addBike('t', false, 0, 40, 4);
+    a.invulnTimer = t.invulnTimer = 0;
+    a.vs = t.vs = 40;
+    const yaw = Math.atan2(t.d - a.d, t.s - a.s);
+    const hp0 = t.health;
+    let hp1 = 0;
+    for (let i = 0; i < 60 * 4.3; i++) {
+      // keep the target moving alongside so the line stays connected
+      w.step(DT, new Map([[a.id, { ...emptyInput(), throttle: 1, aimFire: true, aimYaw: yaw, aimPitch: -0.005 }], [t.id, { ...emptyInput(), throttle: 1 }]]));
+      if (i === 60) hp1 = t.health;
+    }
+    const firstSecond = hp0 - hp1;
+    const total = hp0 - t.health;
+    expect(firstSecond).toBeLessThan(6);
+    expect(total).toBeGreaterThan(40);
+    expect(total).toBeLessThan(60);
+  });
+});

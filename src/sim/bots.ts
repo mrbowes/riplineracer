@@ -19,7 +19,8 @@ export class BotBrain {
   private targetLane: number;
   private laneTimer = 0;
   private targetHeight = 0;
-  private plan: 'none' | 'swing' | 'clothesline' = 'none';
+  private plan: 'none' | 'swing' | 'clothesline' | 'tether' = 'none';
+  private tetherTarget = -1;
   private planSide: -1 | 1 = 1;
   private planTime = 0;
   private consideredPillar = -1;
@@ -46,6 +47,14 @@ export class BotBrain {
     // upgrade picks
     if (b.offer && w.time > b.offer.expires - CONFIG.upgrades.offerTimeout + 1.5) {
       inp.pick = 1 + Math.floor(this.rng.next() * b.offer.choices.length);
+    }
+
+    // being reeled in? jump to cut the line after a (skill-based) reaction time
+    for (const o of w.bikes) {
+      const or = o.rip;
+      if (or.phase === 'attached' && or.anchor?.kind === 'bike' && or.anchor.id === b.id && or.tetherTime > 0.5 + (1 - this.p.precision) * 2.5) {
+        inp.jump = !b.prevInput.jump; // tap
+      }
     }
 
     // --- lane choice: wander a little, dodge pillars ahead ---
@@ -126,6 +135,27 @@ export class BotBrain {
           this.planSide = b.d > 0 ? -1 : 1; // line across the open side of the track
         }
       }
+    }
+    // aggressive bots sometimes shoot a line straight at a nearby rider
+    if (this.plan === 'none' && r.phase === 'ready' && CONFIG.ripline.aimHitsRiders && this.rng.next() < this.p.aggression * dt * 0.12) {
+      const target = w.bikes.find((o) => {
+        if (o === b || o.state !== 'racing') return false;
+        const ahead = wrapDelta(b.s, o.s, L);
+        return ahead > 8 && ahead < 40 && Math.abs(o.d - b.d) < 14;
+      });
+      if (target) { this.plan = 'tether'; this.planTime = 0; this.tetherTarget = target.id; }
+    }
+    if (this.plan === 'tether') {
+      this.planTime += dt;
+      const t = w.bike(this.tetherTarget);
+      if (!t || t.state !== 'racing' || this.planTime > 3.2 || (this.planTime > 0.2 && r.phase !== 'flying' && r.phase !== 'attached')) {
+        this.plan = 'none';
+      } else {
+        inp.aimFire = true;
+        inp.aimYaw = Math.atan2(t.d - b.d, wrapDelta(b.s, t.s, L));
+        inp.aimPitch = 0;
+      }
+      return inp;
     }
     if (this.plan !== 'none') {
       this.planTime += dt;

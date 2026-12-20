@@ -49,8 +49,8 @@ export function readParams(): GameParams {
     bots: num('bots', CONFIG.race.botCount),
     bikeAnchors: q.get('bikeAnchors') === '1' || CONFIG.ripline.allowBikeAnchors,
     raceMinutes: num('raceMinutes', CONFIG.race.durationMinutes),
-    // phones: a bit more resolution (small screens) and no bloom (saves GPU)
-    pixelScale: num('pixel', isTouchDevice() ? 0.75 : 0.5),
+    // full resolution (capped on high-DPI screens to keep the frame rate up)
+    pixelScale: num('pixel', Math.min(window.devicePixelRatio || 1, isTouchDevice() ? 1.25 : 1.5)),
     bloom: q.has('bloom') ? q.get('bloom') !== '0' : !isTouchDevice(),
     environment: q.get('env') ?? undefined,
     simulatedField: q.get('field') !== '0',
