@@ -167,7 +167,13 @@ body.touch #menu .dim { display: none; }
 .tright .boost { grid-area: boost; border-color: var(--cyan); }
 
 /* ---------------- modes ---------------- */
-.modes { display: flex; gap: 12px; margin: 4px 0 10px; }
+.modes { display: flex; gap: 10px; margin: 4px 0 10px; flex-wrap: wrap; justify-content: center; max-width: 900px; }
+.pick-title { font-family: var(--head); font-size: 11px; letter-spacing: 2px; opacity: 0.8; margin-top: 6px; }
+.mode.level { min-width: 132px; padding: 8px 12px; gap: 2px; }
+.mode.level b { font-size: 13px; font-weight: normal; }
+.mode.level .lv-place { font-family: var(--body); font-size: 15px; opacity: 0.75; }
+.mode.level .lv-tier { font-size: 10px; letter-spacing: 2px; color: var(--cyan); }
+body.palette-coastal .mode.level .lv-tier { color: #ffe1c8; }
 .mode { font-family: var(--head); font-size: 13px; padding: 10px 16px; color: #fff; text-decoration: none; border: 2px solid #555; background: rgba(10,4,20,0.6); display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .mode small { font-family: var(--body); font-size: 16px; color: #aaa; }
 .mode.active { border-color: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
@@ -186,6 +192,9 @@ body.fly #touch.buttons-mode .pitchbtn { display: flex !important; }
 body.fly #touch.buttons-mode .tleft { grid-template-areas: "rip drift" "brake brake" "l r" "u d"; }
 body.fly #touch.buttons-mode [data-btn="up"] { grid-area: u; } body.fly #touch.buttons-mode [data-btn="down"] { grid-area: d; }
 body.touch .modes .mode { font-size: 10px; padding: 6px 10px; }
+body.touch .mode.level { min-width: 96px; padding: 4px 8px; }
+body.touch .mode.level .lv-place, body.touch .mode.level small { font-size: 12px; }
+body.touch .pick-title { display: none; }
 
 /* ---------------- settings ---------------- */
 #settings { z-index: 30; justify-content: flex-start; overflow-y: auto; touch-action: pan-y; }

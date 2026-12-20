@@ -93,6 +93,8 @@ export class Track {
   readonly features: Feature[];
   readonly pillars: Pillar[];
   readonly zones: Zone[];
+  /** where each piece of the def starts (for tools/debugging) */
+  readonly pieceStarts: number[];
   /** Position error that was closed by shearing the track (for diagnostics). */
   readonly closureError: number;
   readonly headingError: number;
@@ -114,6 +116,7 @@ export class Track {
     this.features = built.features;
     this.pillars = built.pillars;
     this.zones = built.zones;
+    this.pieceStarts = built.pieceStarts;
     this.closureError = built.closureError;
     this.headingError = built.headingError;
   }
@@ -422,5 +425,6 @@ function build(def: TrackDef) {
   features.sort((a, b) => a.s0 - b.s0);
   zones.sort((a, b) => a.s0 - b.s0);
 
-  return { length, n, pos, tan, up, right, curv, radius, features, pillars, zones, closureError, headingError };
+  const pieceStarts = ranges.map((r) => sArr[r.i0]);
+  return { length, n, pos, tan, up, right, curv, radius, features, pillars, zones, pieceStarts, closureError, headingError };
 }

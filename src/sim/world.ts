@@ -362,6 +362,8 @@ export class World {
     const prevRel = b.prevD - MEDIAN_D;
     const side = Math.abs(prevRel) > 0.05 ? Math.sign(prevRel) : (Math.sign(rel) || 1);
     b.d = MEDIAN_D + side * min;
+    // a line can't drag you through the median: it snaps
+    if (b.rip.phase === 'attached') this.releaseRip(b, false);
     const impact = -b.vd * side;
     if (impact > 0) {
       b.vd = side * Math.abs(b.vd) * 0.25; // bounce away

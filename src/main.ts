@@ -1,3 +1,5 @@
+import { LEVELS } from './content/levels';
+import { Track } from './sim/track';
 import './ui/style.css';
 import { Assets } from './render/assets';
 import { Game, readParams } from './game/game';
@@ -31,22 +33,27 @@ async function boot() {
   const menu = document.getElementById('menu')!;
   const updateStatus = () => {
     const mins = Math.ceil(game.world.raceRemaining / 60);
-    status.textContent = `Race in progress — ${game.world.bikes.length} riders — ${mins} min left — local time ${fmtHour(game.hour)}`;
+    status.textContent = `${fly ? 'Abyss Run' : game.level.place + ' · ' + game.level.name}: race in progress — ${game.world.bikes.length} riders — ${mins} min left — local time ${fmtHour(game.hour)}`;
   };
-  // ---- mode (bike / fly) ----
+  // ---- level picker (and the hidden flight mode) ----
   const fly = params.mode === 'fly';
   document.body.classList.toggle('fly', fly);
-  document.getElementById(fly ? 'mode-fly' : 'mode-drive')!.classList.add('active');
-  if (settings.palette === 'coastal') {
-    document.querySelector('#mode-drive small')!.textContent = 'Coast Loop';
-    document.querySelector('#mode-fly small')!.textContent = 'Lagoon Run · underwater';
-  }
-  // keep other URL options when switching modes
   const q = new URLSearchParams(location.search);
-  q.delete('mode');
+  q.delete('mode'); q.delete('level');
   const rest = q.toString();
-  (document.getElementById('mode-drive') as HTMLAnchorElement).href = '?' + rest;
-  (document.getElementById('mode-fly') as HTMLAnchorElement).href = '?mode=fly' + (rest ? '&' + rest : '');
+  const levelsEl = document.getElementById('levels')!;
+  const flyLink = document.getElementById('mode-fly') as HTMLAnchorElement;
+  for (const lv of LEVELS) {
+    const a = document.createElement('a');
+    a.className = 'mode level' + (!fly && lv.id === params.level ? ' active' : '');
+    a.href = '?level=' + lv.id + (rest ? '&' + rest : '');
+    const name = lv.id === 'loop' && settings.palette === 'coastal' ? 'Coast Loop' : lv.name;
+    const km = (new Track(lv.track).length / 1000).toFixed(1);
+    a.innerHTML = `<span class="lv-place">${lv.place}</span><b>${name}</b><small>${km} km${lv.weather === 'rain' ? ' · rain' : ''}${'' }</small><span class="lv-tier">${'●'.repeat(lv.tier)}${'○'.repeat(4 - lv.tier)}</span>`;
+    levelsEl.insertBefore(a, flyLink);
+  }
+  if (fly) flyLink.classList.add('active');
+  flyLink.href = '?mode=fly' + (rest ? '&' + rest : '');
 
   // ---- settings (saved) ----
   const bootPalette = settings.palette, bootShadows = settings.shadows;

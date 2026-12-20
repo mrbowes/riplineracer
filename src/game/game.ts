@@ -2,7 +2,7 @@ import { wrapDelta } from '../shared/math';
 // Glue: fixed-timestep loop that feeds inputs into the World, then renders,
 // updates the HUD and plays audio. Also handles joining, race resets and saves.
 
-import neonLoop from '../content/tracks/neon-loop.json';
+import { LevelInfo, levelById } from '../content/levels';
 import abyssRun from '../content/tracks/abyss-run.json';
 import { CONFIG } from '../sim/config';
 import { Track, TrackDef } from '../sim/track';
@@ -38,6 +38,8 @@ export interface GameParams {
   simulatedField: boolean;
   autopilot: boolean;
   shadows: boolean;
+  /** which level (?level=tokyo) */
+  level: string;
   /** fixed starting hour for testing (?time=8) */
   startHour?: number;
 }
@@ -58,6 +60,7 @@ export function readParams(): GameParams {
     autopilot: q.get('autopilot') === '1',
     shadows: q.has('shadows') ? q.get('shadows') !== '0' : !isTouchDevice(),
     startHour: q.has('time') ? Number(q.get('time')) : undefined,
+    level: levelById(q.get('level')).id,
   };
 }
 
@@ -102,6 +105,7 @@ export class Game {
   private autopilot: BotBrain | null = null;
   private seed = 1;
   playerId: number | null = null;
+  readonly level: LevelInfo;
   paused = false;
   /** current in-game hour (0-24) */
   hour = 9;
@@ -111,11 +115,14 @@ export class Game {
   aim: { yaw: number; pitch: number; preview: RayHit | null; active: boolean } = { yaw: 0, pitch: 0, preview: null, active: false };
 
   constructor(container: HTMLElement, assets: Assets, private params: GameParams) {
-    this.track = new Track((params.mode === 'fly' ? abyssRun : neonLoop) as TrackDef);
+    this.level = levelById(params.level);
+    this.track = new Track((params.mode === 'fly' ? abyssRun : this.level.track) as TrackDef);
     this.profile = loadProfile();
     this.newWorld(true);
     this.renderer = new GameRenderer(container, assets, this.world, {
-      pixelScale: params.pixelScale, bloom: params.bloom, environment: params.environment, shadows: params.shadows,
+      pixelScale: params.pixelScale, bloom: params.bloom, shadows: params.shadows,
+      environment: params.environment ?? (params.mode === 'fly' ? undefined : this.level.env),
+      weather: params.mode === 'fly' ? undefined : this.level.weather,
     });
     this.renderer.focusId = this.world.bikes[0]?.id ?? null;
     this.input = new Input(container);
@@ -133,8 +140,8 @@ export class Game {
     const elapsed = joinInProgress && CONFIG.race.alignToWallClock ? (Date.now() / 1000) % dur : 0;
     // start hour: weighted random, but the same for everyone in this race window
     const raceIndex = Math.floor(Date.now() / 1000 / dur);
-    const tr = new Rng(randomTime ? (Math.random() * 1e9) | 0 : raceIndex * 7919 + 13);
-    const startHour = this.params.startHour ?? pickStartHour(tr.next(), tr.next());
+    const tr = new Rng(randomTime ? (Math.random() * 1e9) | 0 : raceIndex * 7919 + 13 + this.level.tier * 101);
+    const startHour = this.params.startHour ?? pickStartHour(tr.next(), tr.next(), this.params.mode === 'fly' ? undefined : this.level.tod);
     this.hour = (startHour + (elapsed / 3600) * CONFIG.race.timeSpeed) % 24;
     const WorldClass = this.params.mode === 'fly' ? FlyWorld : World;
     this.world = new WorldClass(this.track, {

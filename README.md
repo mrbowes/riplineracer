@@ -93,6 +93,8 @@ Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike thr
 - **Death:** You lose your unbanked points and half your perks, then respawn just ahead.
 - **Upgrades:** After each lap, pick 1 of 3 cards: handling, speed, acceleration, defense, health, or ripline perks. They last until you die or the race ends.
 - **Boost:** Hold Shift for a burst of speed (+30% top speed, much faster acceleration). The tank holds 2.5 seconds of boost and refills in about 7 seconds once you let go. You need at least 20% in the tank to start a new boost.
+- **Cities:** Pick a level on the start screen. The levels are San Francisco, Tokyo, London and Rio, each bigger and more complex than the last, plus the original test loop. Each city has its own landmarks and its own typical time of day: Tokyo is usually raced at night, Rio at golden hour, and London in the rain.
+- **Route forks:** Signs show where the road splits around a median. **⚡ JUMP · FAST** has boost pads and a ramp over a gap; it's quicker, but come in slow or get knocked about and you're in the gap. **SAFE · SLOW** is solid but rough tarmac, with low blocks to weave around or jump.
 - **Destruction:** Slam into a barrier hard enough and it cracks (it darkens as it weakens). A second hard hit, or a rider wrecking against it, blows the panel out. Riders who go through the gap fall off the highway, which counts as a knock-off for whoever pushed them. Broken barriers can't hold a ripline. Pillars can be smashed the same way. Wreckage is left on the road as chunks: clipping one slows you a little and scratches the bike at speed, and the chunk gets kicked aside. Crews rebuild each broken piece 5 to 10 minutes later, so gaps last several laps.
 - **Loot:** Drive through the crystals on the track. Yellow gives a speed boost; green repairs your bike.
 - **Credits:** You keep 10% of your banked points as persistent credits, saved in the browser. They're for cosmetics later.
@@ -105,6 +107,7 @@ Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike thr
 | `?bikeAnchors=1` | Lets you ripline other riders (tether them; they can cut the line by jumping) |
 | `?bots=12` | Number of AI riders |
 | `?raceMinutes=5` | Shorter race window, to test race end and reset |
+| `?level=sf` | Pick a level: `loop`, `sf`, `tokyo`, `london`, `rio` (the start screen does this too) |
 | `?mode=fly` | Flight mode (underwater tunnel) |
 | `?palette=neon` / `?palette=coastal` | Try a color palette without changing your saved setting |
 | `?env=underwater` / `?env=alien` | Preview the other environment palettes |

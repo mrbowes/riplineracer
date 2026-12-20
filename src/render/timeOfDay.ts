@@ -109,7 +109,7 @@ export function lightAt(hour: number, kind: WorldKind): LightState {
  * Weighted random starting hour: dawn, golden hour and dusk come up more often
  * than flat midday or deep night. `r1`, `r2` are 0..1 random numbers.
  */
-export function pickStartHour(r1: number, r2: number): number {
+export function pickStartHour(r1: number, r2: number, weights?: number[]): number {
   const bands: [number, number, number][] = [
     // [from, to, weight]
     [5.5, 8.5, 3],    // dawn
@@ -120,6 +120,7 @@ export function pickStartHour(r1: number, r2: number): number {
     [19.2, 20.6, 2],  // dusk / blue hour
     [20.6, 29, 1.2],  // night (wraps past midnight to 5am)
   ];
+  if (weights) bands.forEach((b, i) => { b[2] = weights[i] ?? b[2]; });
   const total = bands.reduce((s, b) => s + b[2], 0);
   let pick = r1 * total;
   for (const [from, to, w] of bands) {
@@ -134,3 +135,22 @@ export const fmtHour = (h: number) => {
   const hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 };
+
+/** Weather overlay on a time-of-day light: rain = overcast, flat light, greyer sky. */
+export function applyWeather(L: LightState, weather?: 'rain'): LightState {
+  if (weather !== 'rain') return L;
+  const grey = (c: number, k: number, to = 0x8a9098) => mixC(c, darken(to, 1 - L.night * 0.8), k);
+  return {
+    ...L,
+    skyTop: grey(L.skyTop, 0.75), skyHorizon: grey(L.skyHorizon, 0.7, 0xa4a8ae), skyBottom: grey(L.skyBottom, 0.6),
+    fog: grey(L.fog, 0.65, 0x9aa0a6), cloud: grey(L.cloud, 0.8, 0x7c838c),
+    sunIntensity: L.sunIntensity * 0.35, hemiIntensity: L.hemiIntensity * 1.15,
+    stars: 0, exposure: L.exposure * 0.95,
+  };
+}
+
+function darken(c: number, k: number) {
+  const r = ((c >> 16) & 255) * k, g = ((c >> 8) & 255) * k, b = (c & 255) * k;
+  return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
+}
+

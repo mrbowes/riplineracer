@@ -141,7 +141,14 @@ export class BotBrain {
 
     // --- ripline plans ---
     const r = b.rip;
-    if (this.plan === 'none' && r.phase === 'ready') {
+    // no line tricks on a fork or with a jump/gap coming up: keep it straight
+    let busyRoad = false;
+    for (let look = 0; look <= 90 && !busyRoad; look += 15) {
+      const ft = tr.featureAt(b.s + look, b.d);
+      if ((ft && ft.type !== 'loop') || tr.zoneAt(b.s + look, 'median')) busyRoad = true;
+    }
+    if (busyRoad && this.plan !== 'none') { this.plan = 'none'; }
+    if (this.plan === 'none' && r.phase === 'ready' && !busyRoad) {
       // swing around an upcoming pillar
       tr.pillars.forEach((p, i) => {
         if (this.plan !== 'none' || i === this.consideredPillar || w.pillarHP[i] <= 0) return;
@@ -168,7 +175,7 @@ export class BotBrain {
       }
     }
     // aggressive bots sometimes shoot a line straight at a nearby rider
-    if (this.plan === 'none' && r.phase === 'ready' && CONFIG.ripline.aimHitsRiders && this.rng.next() < this.p.aggression * dt * 0.12) {
+    if (this.plan === 'none' && r.phase === 'ready' && !busyRoad && CONFIG.ripline.aimHitsRiders && this.rng.next() < this.p.aggression * dt * 0.12) {
       const target = w.bikes.find((o) => {
         if (o === b || o.state !== 'racing') return false;
         const ahead = wrapDelta(b.s, o.s, L);

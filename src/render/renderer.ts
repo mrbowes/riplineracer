@@ -17,9 +17,9 @@ import { CameraRig } from './camera';
 import { wrapDelta } from '../shared/math';
 import { P } from './palette';
 import { LightRig, clearGlowRegistry } from './lighting';
-import { LightState, lightAt } from './timeOfDay';
+import { LightState, lightAt, applyWeather } from './timeOfDay';
 
-export interface RenderOptions { pixelScale: number; environment?: string; bloom: boolean; shadows: boolean }
+export interface RenderOptions { pixelScale: number; environment?: string; bloom: boolean; shadows: boolean; weather?: 'rain' }
 
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
@@ -81,7 +81,7 @@ export class GameRenderer {
     this.trackGroup = buildTrackMesh(world.track, assets);
     this.scene.add(this.trackGroup);
     this.debris = new DebrisView(this.scene);
-    this.env = new Environment(this.scene, world.track, assets, opts.environment ?? world.track.def.environment);
+    this.env = new Environment(this.scene, world.track, assets, opts.environment ?? world.track.def.environment, opts.weather);
     this.bloom.threshold = P.id === 'coastal' ? 0.88 : 0.75;
     this.setWorld(world);
 
@@ -218,7 +218,7 @@ export class GameRenderer {
       });
     }
     // time of day: lights, sky, fog, glow, exposure, bloom
-    const L = lightAt(this.hour, world.track.tunnel ? 'underwater' : 'surface');
+    const L = applyWeather(lightAt(this.hour, world.track.tunnel ? 'underwater' : 'surface'), this.opts.weather);
     this.light = L;
     const focusPos = fv ? fv.worldPos : this.rig.camera.position;
     this.lights.update(L, focusPos);

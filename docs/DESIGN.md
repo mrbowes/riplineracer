@@ -49,6 +49,8 @@ Done:
 - Time of day, Phase 1: sun path, keyframed sky/fog/light, night glow, real shadows, race tools
 - Tether damage ramp (a full 4 s hold ≈ 50 damage) with a heating-line effect
 - Anime-style visual pass: cel shading, outlines, original fairing bikes, light trails, lamps, gantries, neon signs
+- Route forks (risky jump + boost pads vs. rough safe lane), lane-aware hazards, jumpable blocks
+- Four city levels with landmarks, per-city time-of-day weights, London rain, level picker
 - Destruction: barrier panels (4 m, 70 HP, max 75% per hit, a wreck against it blows it out) and pillars (180 HP) break; gaps drop you off the track; debris chunks are light obstacles (−7% speed, 3 damage above 90 km/h); repair 5–10 min. State is one HP number per panel/pillar, so it's cheap to sync later.
 
 Next up:

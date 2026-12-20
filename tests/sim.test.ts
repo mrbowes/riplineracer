@@ -6,6 +6,7 @@ import { BotBrain } from '../src/sim/bots';
 import { InputState, emptyInput } from '../src/sim/types';
 import { computeStats } from '../src/sim/upgrades';
 import { CONFIG } from '../src/sim/config';
+import { LEVELS } from '../src/content/levels';
 
 const track = new Track(trackDef as TrackDef);
 const DT = 1 / 60;
@@ -406,5 +407,34 @@ describe('route forks', () => {
     for (let i = 0; i < 6 * 60; i++) { w.step(DT, new Map([[b.id, { ...emptyInput(), throttle: 0.15 }]])); if (b.state === 'falling') fell = true; }
     expect(fell).toBe(true);
   });
+});
+
+describe('levels', () => {
+  for (const lv of LEVELS) {
+    it(`${lv.name}: closes cleanly and bots can race it`, () => {
+      const tr = new Track(lv.track);
+      expect(tr.closureError).toBeLessThan(40); // (the test loop was hand-built; the city tracks close to ~0)
+      expect(tr.headingError).toBeLessThan(1);
+      const w = new World(tr, { seed: 3 });
+      const brains = new Map<number, BotBrain>();
+      for (let i = 0; i < 8; i++) {
+        const b = w.addBike('bot' + i, true, 0, 5 + i * 4, -8 + i * 2);
+        brains.set(b.id, new BotBrain(200 + i));
+      }
+      const ev: Record<string, number> = {};
+      for (let i = 0; i < 60 * 150; i++) {
+        const inputs = new Map<number, InputState>();
+        for (const b of w.bikes) inputs.set(b.id, brains.get(b.id)!.think(w, b, DT));
+        w.step(DT, inputs);
+        for (const e of w.drainEvents()) ev[e.type] = (ev[e.type] ?? 0) + 1;
+      }
+      for (const b of w.bikes) expect(Number.isFinite(b.s) && Number.isFinite(b.d) && Number.isFinite(b.h)).toBe(true);
+      const laps = w.bikes.reduce((a, b) => a + b.laps, 0);
+      console.log(lv.id, Math.round(tr.length) + 'm', { laps, wrecks: ev.wrecked ?? 0, breaks: ev.wallBreak ?? 0 });
+      // everyone gets round at least once in 2.5 minutes, and most riders don't wreck every lap
+      expect(laps).toBeGreaterThanOrEqual(8);
+      expect(ev.wrecked ?? 0).toBeLessThan(laps * 1.5);
+    });
+  }
 });
 

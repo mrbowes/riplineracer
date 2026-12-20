@@ -390,6 +390,13 @@ function buildTunnelMesh(track: Track, assets: Assets): THREE.Group {
 }
 
 const SIGN_TEXT = ['RIPLINE ハイウェイ', 'ネオ・シティ', 'EXIT 7 →', 'カイゼン', 'ZERO-G', 'スピード 300', 'SPARK 99', 'ボルト ⚡', 'LAP ↑'];
+/** overhead gantry text per city (all fictional) */
+const CITY_SIGNS: Record<string, string[]> = {
+  sf: ['BAY RUN →', 'EMBARCADERO', 'EXIT 4B ↗', 'HILL CLIMB', 'FOG ZONE', 'BRIDGE ↑', 'LAP ↑'],
+  tokyo: SIGN_TEXT.concat(['首都 ネオン', '出口 ↗', 'シブヤ 2km']),
+  london: ['RIVERSIDE →', 'MIND THE JUMP', 'WET ROAD', 'EXIT A4 ↗', 'BRIDGE ↑', 'LAP ↑', 'SLOW? NEVER'],
+  rio: ['SERRA →', 'PRAIA ↘', 'SAÍDA 3 ↗', 'SUBIDA', 'MORRO ↑', 'LAP ↑', 'VAMOS!'],
+};
 
 /** A glowing neon sign board (canvas). */
 export function neonBoard(text: string, color: string, w = 512, h = 112): THREE.CanvasTexture {
@@ -457,7 +464,8 @@ function addGantries(group: THREE.Group, track: Track) {
     beam.position.y = 9.6; beam.castShadow = true; g.add(beam);
     const boards = 2 + (k % 2);
     for (let i = 0; i < boards; i++) {
-      const text = SIGN_TEXT[(k * 3 + i) % SIGN_TEXT.length];
+      const list = CITY_SIGNS[track.def.environment] ?? SIGN_TEXT;
+      const text = list[(k * 3 + i) % list.length];
       const tex = neonBoard(text, colors[(k + i) % colors.length]);
       const bw = (hw * 2 - 4) / boards;
       const board = new THREE.Mesh(new THREE.BoxGeometry(bw - 1, bw * 0.22, 0.3),

@@ -10,6 +10,7 @@ import { P } from './palette';
 import { toon, outlineMaterial } from './materials';
 import { registerGlow } from './lighting';
 import { LightState } from './timeOfDay';
+import { buildLandmarks, Rain } from './landmarks';
 
 export interface Theme {
   skyTop: number; skyHorizon: number; skyBottom: number;
@@ -25,9 +26,66 @@ export interface Theme {
   daylight?: boolean;
   groundBase?: string;
   hemiIntensity?: number;
+  /** city levels: which landmark set to build */
+  city?: string;
+  /** scales building heights */
+  heightScale?: number;
+  /** words for the vertical neon signs on buildings */
+  signWords?: string[];
+  signCount?: number;
+  /** share of buildings placed inside the track's footprint (0..1) */
+  innerShare?: number;
 }
 
 export const THEMES: Record<string, Theme> = {
+  sf: {
+    skyTop: 0x86b6d6, skyHorizon: 0xf8dcc8, skyBottom: 0x9ccbc6,
+    fog: 0xe8e4dc, fogNear: 260, fogFar: 2200,
+    sunTop: 0xfff4d6, sunBottom: 0xf9c29c,
+    grid: 0x9cc0d0, groundBase: '#5f8fa6',
+    buildings: 240, buildingTint: [0xf2ead8, 0xe8d6c0, 0xd8e2e6, 0xf0e0d8, 0xcfd8cc, 0xf6efe2],
+    hemiSky: 0xfff4e6, hemiGround: 0x8fb4c0, hemiIntensity: 1.35,
+    ads: ['BAY 49', 'FOG CITY', 'SOURDOUGH', 'CABLE CAR', 'GOLDEN HR'],
+    bloom: { strength: 0.12, threshold: 0.96 },
+    daylight: true, city: 'sf', heightScale: 0.8, innerShare: 0.2,
+    signWords: ['HOTEL', 'DINER', 'BAY', 'FOG', 'TACOS', 'BOOKS', 'BAR'], signCount: 14,
+  },
+  tokyo: {
+    skyTop: 0x1a1030, skyHorizon: 0x6a3a6a, skyBottom: 0x221830,
+    fog: 0x3a2a48, fogNear: 220, fogFar: 1700,
+    sunTop: 0xfff4d6, sunBottom: 0xf9c29c,
+    grid: 0x6a6a80, groundBase: '#2c2c36',
+    buildings: 520, buildingTint: [0xc8ccd6, 0xd8d0c8, 0xb8c4cc, 0xe0dcd4, 0xa8b0bc, 0xd0c4c8],
+    hemiSky: 0xc0b8ff, hemiGround: 0x3a2a48, hemiIntensity: 1.2,
+    ads: ['ネオ 2099', 'ZAP', 'カラオケ', 'RAMEN 24H', 'ハイパー', 'GAME CTR'],
+    bloom: { strength: 0.22, threshold: 0.9 },
+    daylight: true, city: 'tokyo', heightScale: 1.25, innerShare: 0.4,
+    signWords: ['ネオン', 'ホテル', 'カラオケ', 'ラーメン', 'バイク', 'ゲーム', 'スシ', 'カフェ', '居酒屋', 'パチ', 'ボルト', 'カイゼン'], signCount: 110,
+  },
+  london: {
+    skyTop: 0x8a98a8, skyHorizon: 0xc8ccd0, skyBottom: 0x9aa4aa,
+    fog: 0xa4aab0, fogNear: 160, fogFar: 1500,
+    sunTop: 0xfff4d6, sunBottom: 0xf9c29c,
+    grid: 0x7a8486, groundBase: '#56605e',
+    buildings: 360, buildingTint: [0xa8553e, 0xc9b98e, 0x8e8a84, 0xb86a4c, 0xd8d0c0, 0x9aa4a8],
+    hemiSky: 0xe0e6ec, hemiGround: 0x56605e, hemiIntensity: 1.4,
+    ads: ['TEA 4 TWO', 'MIND THE GAP', 'FISH+CHIPS', 'RAINPROOF', 'TOWER FM'],
+    bloom: { strength: 0.14, threshold: 0.94 },
+    daylight: true, city: 'london', heightScale: 0.75, innerShare: 0.3,
+    signWords: ['PUB', 'TEA', 'HOTEL', 'GIN', 'BOOKS', 'CAFE', 'KEBAB', 'TUBE'], signCount: 22,
+  },
+  rio: {
+    skyTop: 0x6fb0e0, skyHorizon: 0xffd8a8, skyBottom: 0x8fd0d8,
+    fog: 0xf8dcc0, fogNear: 400, fogFar: 3400,
+    sunTop: 0xfff4d6, sunBottom: 0xf9c29c,
+    grid: 0x9fe0e4, groundBase: '#3aa3b4',
+    buildings: 260, buildingTint: [0xf6efe2, 0xf2d6b8, 0xe8f0f2, 0xf8e2c8, 0xd6ece4, 0xf4c8b0],
+    hemiSky: 0xfff0dc, hemiGround: 0x7fc6c8, hemiIntensity: 1.4,
+    ads: ['PRAIA 40', 'AÇAÍ', 'SAMBA FM', 'SOL & MAR', 'COCO'],
+    bloom: { strength: 0.12, threshold: 0.95 },
+    daylight: true, city: 'rio', heightScale: 0.85, innerShare: 0.25,
+    signWords: ['HOTEL', 'BAR', 'AÇAÍ', 'SAMBA', 'PRAIA', 'SUCOS'], signCount: 16,
+  },
   coastal: {
     skyTop: 0x86b6d6, skyHorizon: 0xf8dcc8, skyBottom: 0x9ccbc6,
     fog: 0xf4dccf, fogNear: 450, fogFar: 3200,
@@ -105,7 +163,11 @@ export class Environment {
   private blinkers: THREE.Points | null = null;
   readonly theme: Theme;
 
-  constructor(scene: THREE.Scene, track: Track, assets: Assets, themeName: string) {
+  private exclude: { x: number; z: number; r: number }[] = [];
+  private spinners: ((time: number) => void)[] = [];
+  private rain: Rain | null = null;
+
+  constructor(scene: THREE.Scene, track: Track, assets: Assets, themeName: string, weather?: 'rain') {
     // the coastal palette swaps each environment for its pastel counterpart
     const coastalMap: Record<string, string> = { cyberpunk: 'coastal', underwater: 'lagoon' };
     if (P.id === 'coastal' && coastalMap[themeName]) themeName = coastalMap[themeName];
@@ -131,7 +193,11 @@ export class Environment {
 
     this.buildSky(theme, center);
     this.buildGround(theme, center);
+    if (theme.city) {
+      buildLandmarks(theme.city, { group: this.group, track, center, extent, trackPts, exclude: this.exclude, spinners: this.spinners });
+    }
     this.buildCity(theme, assets, center, extent, trackPts);
+    if (weather === 'rain') this.rain = new Rain(this.group);
     this.buildMovers(assets, center, extent);
     if (!track.tunnel) this.buildTrackside(track, assets);
     if (theme.underwater) this.buildUnderwater(assets, center, extent, trackPts);
@@ -224,16 +290,18 @@ export class Environment {
     const winTex = assets.texture('texture.skyline');
     const classes = [40, 80, 130, 190, 260];
     const placed: { x: number; z: number; w: number; h: number; d: number; cls: number }[] = [];
-    const tooClose = (x: number, z: number, r: number) => trackPts.some((p) => (p.x - x) ** 2 + (p.y - z) ** 2 < r * r);
+    const tooClose = (x: number, z: number, r: number) => trackPts.some((p) => (p.x - x) ** 2 + (p.y - z) ** 2 < r * r)
+      || this.exclude.some((e) => (e.x - x) ** 2 + (e.z - z) ** 2 < (e.r + r * 0.5) ** 2);
+    const inner = t.innerShare ?? 0.3, hs = t.heightScale ?? 1;
     for (let tries = 0; placed.length < t.buildings && tries < t.buildings * 6; tries++) {
       const ang = Math.random() * Math.PI * 2;
-      const dist = Math.random() < 0.3 ? Math.random() * extent : extent + 40 + Math.random() * 900;
+      const dist = Math.random() < inner ? Math.random() * extent : extent + 40 + Math.random() * 900;
       const x = c.x + Math.cos(ang) * dist, z = c.z + Math.sin(ang) * dist;
       const w = 18 + Math.random() * 40, d = 18 + Math.random() * 40;
       if (tooClose(x, z, Math.max(w, d) * 0.75 + 30)) continue;
       const near = dist < extent + 200;
       const cls = Math.min(classes.length - 1, Math.floor(Math.random() * classes.length * (near ? 0.7 : 1)));
-      placed.push({ x, z, w, d, h: classes[cls] * (0.8 + Math.random() * 0.4), cls });
+      placed.push({ x, z, w, d, h: classes[cls] * hs * (0.8 + Math.random() * 0.4), cls });
     }
     classes.forEach((ch, ci) => {
       const list = placed.filter((p) => p.cls === ci);
@@ -286,10 +354,10 @@ export class Environment {
     }
 
     // vertical neon signs on the buildings closest to the track
-    const signWords = ['ネオン', 'ホテル', 'カラオケ', 'ラーメン', 'バイク', 'ゲーム', 'RIP', 'ZAP', 'ボルト', 'カイゼン'];
+    const signWords = t.signWords ?? ['ネオン', 'ホテル', 'カラオケ', 'ラーメン', 'バイク', 'ゲーム', 'RIP', 'ZAP', 'ボルト', 'カイゼン'];
     const signCols = P.id === 'coastal' ? ['#f29a88', '#7fc6bb', '#f3c96a', '#d98fae'] : ['#ff2bd6', '#2bf0ff', '#ffcf2b', '#7dff6b'];
     const near = placed.filter((b) => b.h > 40).map((b) => ({ b, dist: Math.min(...trackPts.map((p) => Math.hypot(p.x - b.x, p.y - b.z))) }))
-      .sort((a, b) => a.dist - b.dist).slice(0, 40);
+      .sort((a, b) => a.dist - b.dist).slice(0, t.signCount ?? 40);
     near.forEach(({ b }, i) => {
       const word = signWords[i % signWords.length];
       const tex = verticalSign(word, signCols[i % signCols.length]);
@@ -323,7 +391,7 @@ export class Environment {
     const ship = assets.texture('sprite.bg.ship');
     const blimp = assets.texture('sprite.bg.blimp');
     for (let i = 0; i < 14; i++) {
-      const isBlimp = i < 3;
+      const isBlimp = i < 3 && !this.theme.city;
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: isBlimp ? blimp : ship, fog: false }));
       const s = isBlimp ? 70 : 18 + Math.random() * 14;
       sp.scale.set(s * (isBlimp ? 2.6 : 3), s, 1);
@@ -376,7 +444,10 @@ export class Environment {
       const side = k % 2 === 0 ? 1 : -1;
       k++;
       const [w, h] = sizes[id];
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: assets.texture(id) }));
+      // city levels: trackside boards carry that city's own (fictional) ads
+      const cityAd = this.theme.city && id.includes('.sign') && !assets.isFile(id);
+      const map = cityAd ? makeLabel(this.theme.ads[k % this.theme.ads.length], P.adColors[k % P.adColors.length], 'rgba(251,243,230,0.92)') : assets.texture(id);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map }));
       sp.scale.set(w, h, 1);
       const p = track.worldPoint(s, side * (track.halfWidth + 3 + w * 0.3), h / 2 + 0.2);
       sp.position.set(p.x, p.y, p.z);
@@ -503,6 +574,8 @@ export class Environment {
     const dt = Math.min(0.1, Math.max(0, time - this.lastTime));
     this.lastTime = time;
     this.sky.position.copy(camPos);
+    for (const f of this.spinners) f(time);
+    this.rain?.update(dt, camPos);
     if (this.bubbles) {
       const { points, pos, speed } = this.bubbles;
       points.position.copy(camPos);
