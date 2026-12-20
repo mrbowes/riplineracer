@@ -35,6 +35,7 @@ async function boot() {
     const mins = Math.ceil(game.world.raceRemaining / 60);
     status.textContent = game.derby ? `Destruction derby — ${game.world.bikes.length} riders, one life each, the zone closes in. Drop in to join the next round.` : `${fly ? 'Abyss Run' : game.level.place + ' · ' + game.level.name}: race in progress — ${game.world.bikes.length} riders — ${mins} min left — local time ${fmtHour(game.hour)}`;
   };
+  document.getElementById('version')!.textContent = __APP_VERSION__;
   // ---- level picker (and the hidden flight mode) ----
   const fly = params.mode === 'fly';
   document.body.classList.toggle('fly', fly);

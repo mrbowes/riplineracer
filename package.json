@@ -1,7 +1,7 @@
 {
   "name": "riplineracer",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.5.1",
   "description": "Ripline Racer: futuristic racebike battle game with ripline swing/clothesline combat",
   "type": "module",
   "scripts": {

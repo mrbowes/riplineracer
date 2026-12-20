@@ -307,3 +307,6 @@ body.derby #h-perks, body.derby #hud-br { display: none; }
 #lb li.out { opacity: 0.45; text-decoration: line-through; }
 body.touch #derby-banner { font-size: 40px; }
 body.touch #derby-banner small { font-size: 16px; }
+
+#version { position: fixed; right: 10px; bottom: 6px; font-family: var(--body); font-size: 14px; opacity: 0.6; pointer-events: none; z-index: 5; }
+body.touch #version { font-size: 11px; }
