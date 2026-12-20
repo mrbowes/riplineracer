@@ -220,6 +220,7 @@ export class Input {
     // X / Y sensitivity (applies to keyboard, gamepad and tilt alike)
     inp.steer = Math.max(-1, Math.min(1, inp.steer * this.settings.steerSens));
     inp.pitch = Math.max(-1, Math.min(1, inp.pitch * this.settings.pitchSens));
+    inp.turnAssist = this.settings.turnAssist;
     return inp;
   }
 }

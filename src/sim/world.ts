@@ -222,6 +222,18 @@ export class World {
     const boosting = b.boostTimer > 0;
     const top = st.topSpeed * (boosting ? C.loot.speedBoostMult : 1) * (b.boosting ? B.topSpeedMult : 1);
     const attached = b.rip.phase === 'attached';
+    // Track-space heading follows the road by itself. Turn assist < 1 takes some of
+    // that away: the bike keeps going straight in the world unless you steer.
+    const assist = clamp(input.turnAssist ?? C.bike.turnAssist, 0, 1);
+    if (assist < 1 && this.mode !== 'fly') {
+      const da = -(1 - assist) * this.track.curvatureAt(b.s) * b.vs * dt;
+      if (da !== 0) {
+        const c = Math.cos(da), s = Math.sin(da);
+        const vs = b.vs * c - b.vd * s, vd = b.vs * s + b.vd * c;
+        b.vs = vs; b.vd = vd;
+        b.heading = wrapAngle(b.heading + da);
+      }
+    }
     b.powerTurning = input.powerTurn && b.grounded && !attached;
 
     if (attached && speed > 1) {

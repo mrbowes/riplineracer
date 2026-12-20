@@ -11,6 +11,8 @@ export interface Settings {
   pitchSens: number;
   /** How quickly keyboard steering ramps to full lock (higher = snappier) */
   steerResponse: number;
+  /** 0..1: how much the bike follows bends on its own */
+  turnAssist: number;
   invertPitch: boolean;
   /** Phone: tilt or on-screen arrow steering */
   tiltMode: 'tilt' | 'buttons';
@@ -29,6 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   steerSens: 0.75,
   pitchSens: 0.75,
   steerResponse: 7,
+  turnAssist: 0.6,
   invertPitch: false,
   tiltMode: 'tilt',
   invertTilt: false,
@@ -52,6 +55,7 @@ export const SETTINGS_SCHEMA: SettingDef[] = [
   { key: 'steerSens', type: 'range', label: 'STEERING SENSITIVITY (X)', min: 0.3, max: 1.5, step: 0.05, show: 'all', fmt: pct },
   { key: 'pitchSens', type: 'range', label: 'CLIMB / DIVE SENSITIVITY (Y)', min: 0.3, max: 1.5, step: 0.05, show: 'fly', fmt: pct },
   { key: 'ripMode', type: 'choice', label: 'RIPLINE BUTTON', options: [{ value: 'hold', label: 'HOLD TO STAY LATCHED' }, { value: 'toggle', label: 'TOGGLE (CLICK / CLICK)' }], show: 'all' },
+  { key: 'turnAssist', type: 'range', label: 'TURN ASSIST (bike follows bends by itself)', min: 0, max: 1, step: 0.05, show: 'all', fmt: (v) => (v >= 0.99 ? '100% · full auto' : v <= 0.01 ? '0% · all you' : pct(v)) },
   { key: 'steerResponse', type: 'range', label: 'KEYBOARD STEERING RESPONSE', min: 3, max: 20, step: 1, show: 'all', fmt: (v) => (v <= 5 ? `${v} · smooth` : v >= 14 ? `${v} · instant` : String(v)) },
   { key: 'invertPitch', type: 'toggle', label: 'CLIMB / DIVE', on: 'INVERTED (W / tilt back = dive)', off: 'NORMAL (W / tilt back = climb)', show: 'fly' },
   { key: 'tiltMode', type: 'choice', label: 'PHONE STEERING', options: [{ value: 'tilt', label: 'TILT' }, { value: 'buttons', label: 'BUTTONS' }], show: 'touch' },

@@ -29,6 +29,7 @@ export const CONFIG = {
     brake: 45,
     coastDrag: 6,
     overspeedBleed: 0.5,     // how fast speeds above top speed decay (per second, fraction of excess)
+    turnAssist: 1,           // default auto-follow of curves (bots); players set their own in Settings
     steerLow: 2.4,           // rad/s at low speed
     steerHigh: 1.35,         // rad/s at top speed
     grip: 7,

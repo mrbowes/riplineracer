@@ -47,6 +47,8 @@ Also `[` / `]` nudge the clock ±1 hour, and `?time=18.5` starts every race at t
 
 ### Settings
 
+**Turn assist** (default 60%) sets how much the bike follows a bend by itself. At 100% it steers itself all the way around and you only steer to change lanes. Lower it and you steer more of the corner yourself, so you don't over-rotate into the inside wall. At 0% the bike holds a straight line in the world until you steer it.
+
 Open **⚙** on the start screen, or **SETTINGS** in the pause menu (Esc / II). Your choices are saved in the browser.
 
 - **Sensitivity:** steering (X) and climb/dive (Y). Both default to 75% and apply to keyboard, gamepad and tilt.

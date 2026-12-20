@@ -491,3 +491,24 @@ describe('derby', () => {
   });
 });
 
+describe('turn assist', () => {
+  // first turn of the test loop starts at s=160; enter it centred at speed, hands off
+  const drift = (assist: number) => {
+    const w = new World(track, { seed: 1 });
+    const b = w.addBike('p', false, 0, 150, 0);
+    b.invulnTimer = 999; b.vs = 40;
+    let maxOut = 0;
+    for (let i = 0; i < 90; i++) {
+      w.step(DT, new Map([[b.id, { ...emptyInput(), throttle: 0.6, turnAssist: assist }]]));
+      maxOut = Math.max(maxOut, -b.d * Math.sign(track.curvatureAt(b.s) || 1));
+    }
+    return maxOut;
+  };
+  it('less assist = the bike runs wide unless you steer', () => {
+    const full = drift(1), some = drift(0.6), none = drift(0);
+    expect(full).toBeLessThan(some);
+    expect(some).toBeLessThan(none);
+    expect(full).toBeLessThan(4);
+  });
+});
+

@@ -19,6 +19,12 @@ export interface InputState {
   /** Aim direction relative to the track at the rider: yaw (+ = right of track direction), pitch (+ = up) */
   aimYaw: number;
   aimPitch: number;
+  /**
+   * How much the bike follows the road's curve on its own (0..1). 1 = fully
+   * (keep the stick centred and you go round the bend); 0 = none (you steer the
+   * whole curve yourself). Unset = CONFIG.bike.turnAssist.
+   */
+  turnAssist?: number;
 }
 
 export const emptyInput = (): InputState => ({
