@@ -6,6 +6,7 @@ import { World } from '../sim/world';
 import { Bike, Loot } from '../sim/types';
 import { Assets, tintBike } from './assets';
 import { makeLabel } from './placeholders';
+import { addOutlines } from './materials';
 import { P, hexNum } from './palette';
 
 export interface Pose { s: number; d: number; h: number; heading: number; pitch?: number }
@@ -45,8 +46,11 @@ export class BikeView {
   readonly worldFwd = new THREE.Vector3(0, 0, -1);
   readonly worldUp = new THREE.Vector3(0, 1, 0);
   readonly worldVelDir = new THREE.Vector3(0, 0, -1);
+  private tmpV = new THREE.Vector3();
 
   private flying: boolean;
+  private taillight: THREE.Object3D | null = null;
+  private trail: LightTrail;
 
   /** direction toward the sun (blob shadows lean away from it when real shadows are off) */
   sunDir = { x: 0, y: 1, z: 0 };
@@ -58,7 +62,7 @@ export class BikeView {
     this.flying = flying;
     const bikeId = flying ? (isLocal ? 'ship.starter' : 'ship.cruiser') : (isLocal ? 'bike.starter' : 'bike.cruiser');
     this.model = assets.model(bikeId);
-    tintBike(this.model, isLocal ? { glow: bike.color } : { paint: new THREE.Color(bike.color).multiplyScalar(0.35).getHex(), glow: bike.color });
+    tintBike(this.model, isLocal ? { glow: bike.color } : { paint: bike.color, glow: bike.color });
     const rider = assets.model('rider.base');
     const mount = this.model.getObjectByName('rider_mount');
     if (mount) mount.add(rider); else { rider.position.set(0, 0.9, 0.15); this.model.add(rider); }
@@ -71,6 +75,9 @@ export class BikeView {
     this.model.add(this.flame);
 
     if (realShadows) this.model.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
+    addOutlines(this.model, 0.03);
+    this.taillight = this.model.getObjectByName('taillight') ?? null;
+    this.trail = new LightTrail(scene, bike.color);
     this.lean.add(this.model);
     this.root.add(this.lean);
 
@@ -94,6 +101,7 @@ export class BikeView {
   }
 
   dispose() {
+    this.trail.dispose();
     this.scene.remove(this.root, this.shadow, this.rope, this.ropeGlow);
   }
 
@@ -118,10 +126,12 @@ export class BikeView {
       this.shadow.visible = false;
       this.rope.visible = this.ropeGlow.visible = false;
       this.worldPos.copy(this.root.position);
+      this.trail.reset();
       return;
     }
     this.fall = null;
     if (b.state === 'dead') {
+      this.trail.reset();
       this.root.visible = false; this.shadow.visible = false;
       this.rope.visible = this.ropeGlow.visible = false;
       return;
@@ -156,6 +166,13 @@ export class BikeView {
     this.flame.position.z = 1.3 + fl / 2;
 
     this.model.visible = b.invulnTimer > 0 ? Math.floor(time * 16) % 2 === 0 : true;
+
+    // taillight light trail
+    if (this.taillight) {
+      this.root.updateMatrixWorld(true);
+      this.taillight.getWorldPosition(this.tmpV);
+      this.trail.push(this.tmpV, basis.up, speed);
+    }
 
     // shadow on the surface
     const ground = this.flying || this.realShadows ? null : track.groundAt(pose.s);
@@ -299,5 +316,60 @@ export class Particles {
     }
     this.points.geometry.attributes.position.needsUpdate = true;
     this.points.geometry.attributes.color.needsUpdate = true;
+  }
+}
+
+/**
+ * Taillight streak: a ribbon through the last ~0.5s of taillight positions,
+ * fading out along its length. Grows with speed, vanishes when slow.
+ */
+export class LightTrail {
+  private N = 40;
+  private pts: THREE.Vector3[] = [];
+  private ups: THREE.Vector3[] = [];
+  private mesh: THREE.Mesh;
+  private pos: Float32Array;
+  private col: Float32Array;
+  private color: THREE.Color;
+
+  constructor(private scene: THREE.Scene, bikeColor: number) {
+    // mostly taillight red, with a hint of the rider's color
+    this.color = new THREE.Color(0xff2a24).lerp(new THREE.Color(bikeColor), 0.25).multiplyScalar(1.6);
+    this.pos = new Float32Array(this.N * 2 * 3);
+    this.col = new Float32Array(this.N * 2 * 3);
+    const idx: number[] = [];
+    for (let i = 0; i < this.N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+    g.setIndex(idx);
+    this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false,
+    }));
+    this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+  }
+
+  reset() { this.pts.length = 0; this.ups.length = 0; this.mesh.visible = false; }
+  dispose() { this.scene.remove(this.mesh); }
+
+  push(p: THREE.Vector3, up: THREE.Vector3, speed: number) {
+    this.pts.unshift(p.clone()); this.ups.unshift(up.clone());
+    if (this.pts.length > this.N) { this.pts.pop(); this.ups.pop(); }
+    const strength = Math.max(0, Math.min(1, (speed - 18) / 40));
+    this.mesh.visible = strength > 0 && this.pts.length > 2;
+    if (!this.mesh.visible) return;
+    const n = this.pts.length;
+    for (let i = 0; i < this.N; i++) {
+      const k = Math.min(i, n - 1);
+      const q = this.pts[k], u = this.ups[k];
+      const t = i / (this.N - 1);
+      const w = 0.09 * (1 - t * 0.6);
+      this.pos.set([q.x + u.x * w, q.y + u.y * w, q.z + u.z * w, q.x - u.x * w, q.y - u.y * w, q.z - u.z * w], i * 6);
+      const f = (1 - t) * (1 - t) * strength * (i < n ? 1 : 0);
+      this.col.set([this.color.r * f, this.color.g * f, this.color.b * f, this.color.r * f, this.color.g * f, this.color.b * f], i * 6);
+    }
+    this.mesh.geometry.attributes.position.needsUpdate = true;
+    this.mesh.geometry.attributes.color.needsUpdate = true;
   }
 }

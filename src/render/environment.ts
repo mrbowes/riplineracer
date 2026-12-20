@@ -7,6 +7,7 @@ import { Assets } from './assets';
 import { GROUND_Y } from './trackMesh';
 import { makeLabel, makeSprite } from './placeholders';
 import { P } from './palette';
+import { toon, outlineMaterial } from './materials';
 import { registerGlow } from './lighting';
 import { LightState } from './timeOfDay';
 
@@ -101,6 +102,7 @@ export class Environment {
   private bubbles: { points: THREE.Points; pos: Float32Array; speed: Float32Array } | null = null;
   private shafts: THREE.Mesh[] = [];
   private lastTime = 0;
+  private blinkers: THREE.Points | null = null;
   readonly theme: Theme;
 
   constructor(scene: THREE.Scene, track: Track, assets: Assets, themeName: string) {
@@ -210,7 +212,7 @@ export class Environment {
     tex.anisotropy = 4;
     tex.colorSpace = THREE.SRGBColorSpace;
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000),
-      registerGlow(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, roughness: t.daylight ? 0.6 : 1 }),
+      registerGlow(toon({ map: tex, emissiveMap: tex, emissive: 0xffffff, roughness: t.daylight ? 0.6 : 1 }),
         t.daylight ? 0.1 : 0.25, t.daylight ? 0.04 : 0.7));
     ground.receiveShadow = true;
     ground.rotation.x = -Math.PI / 2;
@@ -238,7 +240,7 @@ export class Environment {
       if (!list.length) return;
       const tex = winTex.clone(); tex.repeat.set(2, ch / 24); tex.needsUpdate = true;
       const glow = assets.texture('texture.skyline.glow').clone(); glow.repeat.set(2, ch / 24); glow.needsUpdate = true;
-      const mat = registerGlow(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: glow, emissive: 0xffffff, roughness: 0.8, metalness: t.daylight ? 0 : 0.2 }), 0.03, 1.5);
+      const mat = registerGlow(toon({ map: tex, emissiveMap: glow, emissive: 0xffffff, roughness: 0.8, metalness: t.daylight ? 0 : 0.2 }), 0.03, 1.5);
       const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, list.length);
       const m = new THREE.Matrix4(), col = new THREE.Color();
       list.forEach((b, i) => {
@@ -248,6 +250,60 @@ export class Environment {
       });
       mesh.castShadow = true; mesh.receiveShadow = true;
       this.group.add(mesh);
+      // ink outline (shares the building instance transforms)
+      const ol = new THREE.InstancedMesh(mesh.geometry, outlineMaterial(0.012, 0x1a1420), list.length);
+      ol.instanceMatrix = mesh.instanceMatrix;
+      this.group.add(ol);
+    });
+
+    // setbacks, rooftop antennas with blinking aircraft lights
+    const talls = placed.filter((b) => b.h > 70);
+    if (talls.length) {
+      const topMat = registerGlow(toon({ map: winTex, emissiveMap: assets.texture('texture.skyline.glow'), emissive: 0xffffff }), 0.03, 1.4);
+      const tops = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), topMat, talls.length);
+      const antMat = toon({ color: P.id === 'coastal' ? 0x9aa6ae : 0x2a2838 });
+      const ants = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.4, 0.6, 1, 5), antMat, talls.length);
+      const m = new THREE.Matrix4(), col = new THREE.Color(), q = new THREE.Quaternion();
+      const lights: number[] = [];
+      talls.forEach((b, i) => {
+        const th = b.h * (0.12 + Math.random() * 0.18), sw = 0.55 + Math.random() * 0.2;
+        const top = GROUND_Y + b.h;
+        m.compose(new THREE.Vector3(b.x, top + th / 2, b.z), q, new THREE.Vector3(b.w * sw, th, b.d * sw));
+        tops.setMatrixAt(i, m);
+        tops.setColorAt(i, col.setHex(t.buildingTint[(i + 2) % t.buildingTint.length]).multiplyScalar(t.daylight ? 1 : 3));
+        const ah = Math.random() < 0.6 ? 12 + Math.random() * 30 : 0.01;
+        m.compose(new THREE.Vector3(b.x, top + th + ah / 2, b.z), q, new THREE.Vector3(1, ah, 1));
+        ants.setMatrixAt(i, m);
+        if (ah > 1) lights.push(b.x, top + th + ah + 0.5, b.z);
+      });
+      tops.castShadow = true;
+      const tol = new THREE.InstancedMesh(tops.geometry, outlineMaterial(0.012, 0x1a1420), talls.length);
+      tol.instanceMatrix = tops.instanceMatrix;
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.Float32BufferAttribute(lights, 3));
+      this.blinkers = new THREE.Points(lg, new THREE.PointsMaterial({ color: 0xff3030, size: 5, sizeAttenuation: false, fog: false, transparent: true }));
+      this.group.add(tops, tol, ants, this.blinkers);
+    }
+
+    // vertical neon signs on the buildings closest to the track
+    const signWords = ['ネオン', 'ホテル', 'カラオケ', 'ラーメン', 'バイク', 'ゲーム', 'RIP', 'ZAP', 'ボルト', 'カイゼン'];
+    const signCols = P.id === 'coastal' ? ['#f29a88', '#7fc6bb', '#f3c96a', '#d98fae'] : ['#ff2bd6', '#2bf0ff', '#ffcf2b', '#7dff6b'];
+    const near = placed.filter((b) => b.h > 40).map((b) => ({ b, dist: Math.min(...trackPts.map((p) => Math.hypot(p.x - b.x, p.y - b.z))) }))
+      .sort((a, b) => a.dist - b.dist).slice(0, 40);
+    near.forEach(({ b }, i) => {
+      const word = signWords[i % signWords.length];
+      const tex = verticalSign(word, signCols[i % signCols.length]);
+      const sh = Math.min(b.h * 0.5, 10 + word.length * 7);
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(5, sh, 0.6), registerGlow(toon({ map: tex, emissiveMap: tex, emissive: 0xffffff }), 0.45, 1.9));
+      // stick it on the face of the building nearest the track
+      const p = trackPts.reduce((a, q) => (Math.hypot(q.x - b.x, q.y - b.z) < Math.hypot(a.x - b.x, a.y - b.z) ? q : a));
+      const dx = p.x - b.x, dz = p.y - b.z;
+      const horiz = Math.abs(dx) / b.w > Math.abs(dz) / b.d;
+      const ox = horiz ? Math.sign(dx) * (b.w / 2 + 0.4) : (Math.random() - 0.5) * b.w * 0.5;
+      const oz = horiz ? (Math.random() - 0.5) * b.d * 0.5 : Math.sign(dz) * (b.d / 2 + 0.4);
+      sign.position.set(b.x + ox, GROUND_Y + b.h * (0.45 + Math.random() * 0.35), b.z + oz);
+      sign.rotation.y = horiz ? Math.PI / 2 : 0;
+      this.group.add(sign);
     });
     // holo ads on some of the closer tall buildings
     const tall = placed.filter((p) => p.cls >= 2).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z)).slice(0, 14);
@@ -480,10 +536,27 @@ export class Environment {
       }
       pos.needsUpdate = true;
     }
+    if (this.blinkers) (this.blinkers.material as THREE.PointsMaterial).opacity = Math.sin(time * 3) > 0.2 ? 1 : 0.15;
     // flicker the ads
     this.ads.forEach((ad, i) => {
       const mtl = ad.material as THREE.MeshBasicMaterial;
       mtl.opacity = Math.sin(time * 7 + i * 13) > 0.97 ? 0.3 : 1;
     });
   }
+}
+
+/** Tall vertical neon sign with stacked characters. */
+function verticalSign(word: string, color: string): THREE.CanvasTexture {
+  const chars = [...word];
+  const w = 96, h = Math.max(160, chars.length * 92 + 40);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d')!;
+  g.fillStyle = P.id === 'coastal' ? '#22323e' : '#0c0814'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = color; g.lineWidth = 5; g.strokeRect(6, 6, w - 12, h - 12);
+  g.font = 'bold 70px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = color; g.shadowBlur = 14; g.fillStyle = '#fffaf0';
+  chars.forEach((ch, i) => g.fillText(ch, w / 2, 66 + i * 92));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
 }

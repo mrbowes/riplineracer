@@ -6,6 +6,7 @@ import { Track } from '../sim/track';
 import { Assets } from './assets';
 import { makeLabel } from './placeholders';
 import { P } from './palette';
+import { toon } from './materials';
 import { registerGlow } from './lighting';
 
 const ROAD_STEP = 2;      // meters between cross-sections
@@ -64,7 +65,7 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
   roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(roadUv, 2));
   roadGeo.setIndex(roadIdx);
   roadGeo.computeVertexNormals();
-  const roadMat = new THREE.MeshStandardMaterial({
+  const roadMat = toon({
     map: roadTex, emissiveMap: assets.texture('texture.road.glow'), emissive: 0xffffff, emissiveIntensity: 0,
     roughness: P.id === 'coastal' ? 0.9 : 0.75, metalness: P.id === 'coastal' ? 0 : 0.25, side: THREE.DoubleSide,
   });
@@ -79,7 +80,7 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
   wallGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wallUv, 2));
   wallGeo.setIndex(wallIdx);
   wallGeo.computeVertexNormals();
-  const wallMat = new THREE.MeshStandardMaterial({
+  const wallMat = toon({
     map: wallTex, emissiveMap: assets.texture('texture.wall.glow'), emissive: 0xffffff, emissiveIntensity: 0,
     transparent: true, opacity: P.wall.opacity, side: THREE.DoubleSide, depthWrite: false,
   });
@@ -92,11 +93,11 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
   skirtGeo.setAttribute('position', new THREE.Float32BufferAttribute(skirt, 3));
   skirtGeo.setIndex(skirtIdx);
   skirtGeo.computeVertexNormals();
-  group.add(new THREE.Mesh(skirtGeo, new THREE.MeshStandardMaterial({ color: P.skirt, roughness: 0.9, side: THREE.DoubleSide })));
+  group.add(new THREE.Mesh(skirtGeo, toon({ color: P.skirt, roughness: 0.9, side: THREE.DoubleSide })));
 
   // ---------- supports under the highway ----------
-  const supportMat = new THREE.MeshStandardMaterial({ color: P.support, roughness: 0.8, metalness: 0.3 });
-  const supportGlow = registerGlow(new THREE.MeshStandardMaterial({ color: P.supportGlow, emissive: P.supportGlow }), 0.2, 1.8);
+  const supportMat = toon({ color: P.support, roughness: 0.8, metalness: 0.3 });
+  const supportGlow = registerGlow(toon({ color: P.supportGlow, emissive: P.supportGlow }), 0.2, 1.8);
   for (let s = 20; s < L; s += 45) {
     const ft = track.featureAt(s);
     if (ft && ft.type !== 'ramp') continue;
@@ -120,13 +121,13 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
     const pg = new THREE.Group();
     const geo = new THREE.CylinderGeometry(p.radius, p.radius * 1.15, p.height, 8, 1);
     const tex = pillarTex.clone(); tex.repeat.set(2, p.height / 6); tex.needsUpdate = true;
-    const body = new THREE.Mesh(geo, registerGlow(new THREE.MeshStandardMaterial({
+    const body = new THREE.Mesh(geo, registerGlow(toon({
       map: tex, emissiveMap: glowTex(assets, p.height / 6), emissive: 0xffffff, roughness: 0.6, metalness: P.id === 'coastal' ? 0 : 0.5,
     }), 0.05, 1.2));
     body.castShadow = true; body.receiveShadow = true;
     body.position.y = p.height / 2;
     pg.add(body);
-    const ringMat = registerGlow(new THREE.MeshStandardMaterial({ color: P.pillar.ring, emissive: P.pillar.ring }), 0.3, 2.4);
+    const ringMat = registerGlow(toon({ color: P.pillar.ring, emissive: P.pillar.ring }), 0.3, 2.4);
     for (const y of [1.2, p.height - 0.6]) {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(p.radius + 0.15, 0.12, 4, 12), ringMat);
       ring.rotation.x = Math.PI / 2; ring.position.y = y; pg.add(ring);
@@ -137,10 +138,15 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
     group.add(pg);
   }
 
+  // ---------- street lamps (light up at night) ----------
+  addStreetLamps(group, track);
+  // ---------- overhead sign gantries ----------
+  addGantries(group, track);
+
   // ---------- start / finish arch ----------
   {
     const arch = new THREE.Group();
-    const postMat = new THREE.MeshStandardMaterial({ color: P.archPost, metalness: 0.3, roughness: 0.5 });
+    const postMat = toon({ color: P.archPost, metalness: 0.3, roughness: 0.5 });
     for (const side of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(1.2, 11, 1.2), postMat);
       post.castShadow = true;
@@ -148,7 +154,7 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
     }
     const bannerTex = makeLabel('RIPLINE  RACER', P.banner.fg, P.banner.bg);
     const banner = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 4, 2.4, 0.6),
-      registerGlow(new THREE.MeshStandardMaterial({ map: bannerTex, emissiveMap: bannerTex, emissive: 0xffffff }), 0.4, 1.4));
+      registerGlow(toon({ map: bannerTex, emissiveMap: bannerTex, emissive: 0xffffff }), 0.4, 1.4));
     banner.position.y = 10; banner.castShadow = true; arch.add(banner);
     // checker line on the road
     const c = document.createElement('canvas');
@@ -164,8 +170,8 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
 
   // ---------- hazard markers: gap edges, loop warning, ramp chevrons ----------
   const glowK = P.id === 'coastal' ? 0.5 : 1;
-  const hazardMat = registerGlow(new THREE.MeshStandardMaterial({ color: P.hazard, emissive: P.hazard }), 0.8 * glowK, 2.5);
-  const chevronMat = registerGlow(new THREE.MeshStandardMaterial({ color: P.chevron, emissive: P.chevron }), 0.6 * glowK, 2);
+  const hazardMat = registerGlow(toon({ color: P.hazard, emissive: P.hazard }), 0.8 * glowK, 2.5);
+  const chevronMat = registerGlow(toon({ color: P.chevron, emissive: P.chevron }), 0.6 * glowK, 2);
   for (const ft of track.features) {
     if (ft.type === 'gap') {
       for (const s of [ft.s0 + 0.3, ft.s1 - 0.3]) {
@@ -233,11 +239,11 @@ function buildTunnelMesh(track: Track, assets: Assets): THREE.Group {
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const tex = assets.texture('texture.tunnel');
-  const glass = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+  const glass = new THREE.Mesh(geo, toon({
     map: tex, emissiveMap: tex, emissive: 0xffffff,
     transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: 0.2, metalness: 0.1,
   }));
-  registerGlow(glass.material as THREE.MeshStandardMaterial, P.id === 'coastal' ? 0.45 : 0.8, 0.25);
+  registerGlow(glass.material as THREE.MeshToonMaterial, P.id === 'coastal' ? 0.45 : 0.8, 0.25);
   glass.renderOrder = 2;
   group.add(glass);
 
@@ -263,14 +269,14 @@ function buildTunnelMesh(track: Track, assets: Assets): THREE.Group {
 
   // columns: floor to ceiling ripline anchors
   const pillarTex = assets.texture('texture.pillar');
-  const ringMat = registerGlow(new THREE.MeshStandardMaterial({ color: P.pillar.ring, emissive: P.pillar.ring }), 0.3, 2.4);
+  const ringMat = registerGlow(toon({ color: P.pillar.ring, emissive: P.pillar.ring }), 0.3, 2.4);
   for (const p of track.pillars) {
     const R = track.radiusAt(p.s);
     const half = Math.sqrt(Math.max(1, R * R - p.d * p.d));
     const pg = new THREE.Group();
     const t = pillarTex.clone(); t.repeat.set(2, (half * 2) / 6); t.needsUpdate = true;
     const body = new THREE.Mesh(new THREE.CylinderGeometry(p.radius, p.radius, half * 2, 8),
-      registerGlow(new THREE.MeshStandardMaterial({ map: t, emissiveMap: glowTex(assets, (half * 2) / 6), emissive: 0xffffff, roughness: 0.6, metalness: P.id === 'coastal' ? 0 : 0.5 }), 0.05, 1.2));
+      registerGlow(toon({ map: t, emissiveMap: glowTex(assets, (half * 2) / 6), emissive: 0xffffff, roughness: 0.6, metalness: P.id === 'coastal' ? 0 : 0.5 }), 0.05, 1.2));
     body.castShadow = true; body.receiveShadow = true;
     body.position.y = half;
     pg.add(body);
@@ -286,7 +292,7 @@ function buildTunnelMesh(track: Track, assets: Assets): THREE.Group {
   {
     const f0 = new THREE.Group();
     const R = track.radiusAt(0);
-    const gate = new THREE.Mesh(new THREE.TorusGeometry(R + 0.6, 0.7, 6, 32), new THREE.MeshStandardMaterial({ color: P.tunnel.gate, metalness: 0.3, roughness: 0.5 }));
+    const gate = new THREE.Mesh(new THREE.TorusGeometry(R + 0.6, 0.7, 6, 32), toon({ color: P.tunnel.gate, metalness: 0.3, roughness: 0.5 }));
     const glowRing = new THREE.Mesh(new THREE.TorusGeometry(R + 0.2, 0.18, 4, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(P.tunnel.gateGlow).multiplyScalar(P.id === 'coastal' ? 1.1 : 2) }));
     f0.add(gate, glowRing);
     const banner = makeLabel(P.id === 'coastal' ? 'LAGOON  RUN' : 'ABYSS  RUN', P.banner.fg, P.banner.bg);
@@ -297,8 +303,8 @@ function buildTunnelMesh(track: Track, assets: Assets): THREE.Group {
   }
 
   // supports down to the seafloor
-  const supportMat = new THREE.MeshStandardMaterial({ color: P.tunnel.support, roughness: 0.8, metalness: 0.3 });
-  const supportGlow = registerGlow(new THREE.MeshStandardMaterial({ color: P.tunnel.supportGlow, emissive: P.tunnel.supportGlow }), 0.2, 1.8);
+  const supportMat = toon({ color: P.tunnel.support, roughness: 0.8, metalness: 0.3 });
+  const supportGlow = registerGlow(toon({ color: P.tunnel.supportGlow, emissive: P.tunnel.supportGlow }), 0.2, 1.8);
   for (let s = 20; s < L; s += 60) {
     if (track.featureAt(s)) continue;
     const f = track.frame(s);
@@ -313,6 +319,88 @@ function buildTunnelMesh(track: Track, assets: Assets): THREE.Group {
     group.add(col2, band);
   }
   return group;
+}
+
+const SIGN_TEXT = ['RIPLINE ハイウェイ', 'ネオ・シティ', 'EXIT 7 →', 'カイゼン', 'ZERO-G', 'スピード 300', 'SPARK 99', 'ボルト ⚡', 'LAP ↑'];
+
+/** A glowing neon sign board (canvas). */
+export function neonBoard(text: string, color: string, w = 512, h = 112): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d')!;
+  g.fillStyle = P.id === 'coastal' ? '#22323e' : '#0c0814'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = color; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
+  g.font = `bold ${Math.round(h * 0.5)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = color; g.shadowBlur = 16; g.fillStyle = '#fffaf0';
+  g.fillText(text, w / 2, h / 2 + 2);
+  g.shadowBlur = 0; g.fillStyle = color; g.globalAlpha = 0.5; g.fillText(text, w / 2, h / 2 + 2);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+/** Instanced street lamps along both sides of the road. */
+function addStreetLamps(group: THREE.Group, track: Track) {
+  const spots: { s: number; side: number }[] = [];
+  let k = 0;
+  for (let s = 16; s < track.length; s += 34, k++) {
+    if (track.featureAt(s) || track.featureAt(s + 6)) continue;
+    if (track.frame(s).up.y < 0.85) continue;
+    spots.push({ s, side: k % 2 ? 1 : -1 });
+  }
+  const n = spots.length;
+  const poleMat = toon({ color: P.id === 'coastal' ? 0x9aa6ae : 0x2a2838 });
+  const headMat = registerGlow(toon({ color: 0xfff0d0, emissive: 0xffd9a0 }), 0.15, 3.2);
+  const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.15, 8, 6), poleMat, n);
+  const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.12, 2.8), poleMat, n);
+  const head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.16, 0.9), headMat, n);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+  spots.forEach(({ s, side }, i) => {
+    const f = track.frame(s);
+    const base = track.worldPoint(s, side * (track.halfWidth + 0.9), 0);
+    const R = new THREE.Vector3(f.right.x, f.right.y, f.right.z), U = new THREE.Vector3(f.up.x, f.up.y, f.up.z), T = new THREE.Vector3(f.tan.x, f.tan.y, f.tan.z);
+    // arm points across the road: local Z = -side * right
+    const z = R.clone().multiplyScalar(-side);
+    const x = U.clone().cross(z).normalize();
+    q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, U, z));
+    const at = (up: number, inward: number) => new THREE.Vector3(base.x, base.y, base.z).addScaledVector(U, up).addScaledVector(R, -side * inward);
+    m.compose(at(4, 0), q, one); pole.setMatrixAt(i, m);
+    m.compose(at(8, 1.3), q, one); arm.setMatrixAt(i, m);
+    m.compose(at(7.85, 2.5), q, one); head.setMatrixAt(i, m);
+    void T;
+  });
+  pole.castShadow = true; arm.castShadow = true;
+  group.add(pole, arm, head);
+}
+
+/** Overhead sign gantries spanning the road, with glowing boards. */
+function addGantries(group: THREE.Group, track: Track) {
+  const hw = track.halfWidth;
+  const postMat = toon({ color: P.id === 'coastal' ? 0x8f9aa2 : 0x24202e });
+  const colors = P.id === 'coastal' ? ['#f29a88', '#7fc6bb', '#f3c96a'] : ['#ff2bd6', '#2bf0ff', '#ffcf2b'];
+  let k = 0;
+  for (let s = 220; s < track.length - 60; s += 460, k++) {
+    if (track.featureAt(s) || track.featureAt(s + 20) || track.frame(s).up.y < 0.9) continue;
+    const g = new THREE.Group();
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.6, 10, 0.6), postMat);
+      post.position.set(side * (hw + 1.4), 5, 0); post.castShadow = true; g.add(post);
+    }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 3.4, 0.7, 0.7), postMat);
+    beam.position.y = 9.6; beam.castShadow = true; g.add(beam);
+    const boards = 2 + (k % 2);
+    for (let i = 0; i < boards; i++) {
+      const text = SIGN_TEXT[(k * 3 + i) % SIGN_TEXT.length];
+      const tex = neonBoard(text, colors[(k + i) % colors.length]);
+      const bw = (hw * 2 - 4) / boards;
+      const board = new THREE.Mesh(new THREE.BoxGeometry(bw - 1, bw * 0.22, 0.3),
+        registerGlow(toon({ map: tex, emissiveMap: tex, emissive: 0xffffff }), 0.55, 1.6));
+      board.position.set(-hw + 2 + bw * (i + 0.5), 8.4, 0);
+      board.castShadow = true;
+      g.add(board);
+    }
+    placeOnTrack(g, track, s, 0, 0);
+    group.add(g);
+  }
 }
 
 function glowTex(assets: Assets, repeatY: number) {

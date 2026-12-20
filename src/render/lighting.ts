@@ -10,7 +10,7 @@ interface GlowEntry { mat: THREE.Material & { emissiveIntensity?: number; opacit
 const glowMats: GlowEntry[] = [];
 
 /** Register a material whose emissive intensity goes from `day` to `night` as it gets dark. */
-export function registerGlow(mat: THREE.MeshStandardMaterial, day: number, night: number) {
+export function registerGlow<M extends THREE.MeshStandardMaterial | THREE.MeshToonMaterial>(mat: M, day: number, night: number): M {
   // neon keeps its lines lit even in daylight
   if (P.id === 'neon') day = Math.max(day, night * 0.45);
   glowMats.push({ mat, day, night, prop: 'emissiveIntensity' });

@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import { P } from './palette';
+import { toon } from './materials';
 
 const PX = (tex: THREE.Texture) => {
   tex.magFilter = THREE.NearestFilter;
@@ -17,6 +18,22 @@ const PX = (tex: THREE.Texture) => {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   return tex;
+};
+
+/** Smooth, high-res surface texture (mipmapped, anisotropic). */
+const HI = (tex: THREE.Texture) => {
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+};
+
+/** Tiny seeded RNG so generated art is stable between loads. */
+const srng = (seed: number) => () => {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed / 4294967296;
 };
 
 const canvas = (w: number, h: number) => {
@@ -29,37 +46,48 @@ const canvas = (w: number, h: number) => {
 export function makeTexture(name: string): THREE.Texture {
   switch (name) {
     case 'tex:road': {
-      const [c, g] = canvas(64, 64);
-      g.fillStyle = P.road.base; g.fillRect(0, 0, 64, 64);
-      // subtle panel grid
-      g.fillStyle = P.road.panel;
-      for (let i = 0; i < 64; i += 16) { g.fillRect(i, 0, 1, 64); g.fillRect(0, i, 64, 1); }
-      // speckle
-      for (let i = 0; i < 90; i++) { g.fillStyle = Math.random() < 0.5 ? P.road.speck[0] : P.road.speck[1]; g.fillRect((Math.random() * 64) | 0, (Math.random() * 64) | 0, 1, 1); }
-      // edge lines
-      g.fillStyle = P.road.edge; g.fillRect(0, 0, 2, 64); g.fillRect(62, 0, 2, 64);
-      // dashed lane lines
-      g.fillStyle = P.road.lane;
-      g.fillRect(21, 0, 1, 28); g.fillRect(42, 0, 1, 28);
-      return PX(new THREE.CanvasTexture(c));
+      // asphalt with grain, patches, cracks, skid marks and crisp painted lines
+      const S = 256, r = srng(7);
+      const [c, g] = canvas(S, S);
+      g.fillStyle = P.road.base; g.fillRect(0, 0, S, S);
+      for (let i = 0; i < 9; i++) { g.globalAlpha = 0.35; g.fillStyle = P.road.panel; g.fillRect(r() * S, r() * S, 20 + r() * 60, 14 + r() * 40); }
+      g.globalAlpha = 1;
+      for (let i = 0; i < 3500; i++) { g.fillStyle = r() < 0.5 ? P.road.speck[0] : P.road.speck[1]; g.fillRect(r() * S, r() * S, 1 + (r() < 0.2 ? 1 : 0), 1); }
+      g.strokeStyle = 'rgba(0,0,0,0.14)'; g.lineWidth = 1;
+      for (let k = 0; k < 5; k++) {
+        let x = 20 + r() * 216, y = r() * S; g.beginPath(); g.moveTo(x, y);
+        for (let j = 0; j < 8; j++) { x += (r() - 0.5) * 14; y += 4 + r() * 8; g.lineTo(x, y); }
+        g.stroke();
+      }
+      g.strokeStyle = 'rgba(20,10,10,0.1)'; g.lineWidth = 4;
+      for (let k = 0; k < 2; k++) { const x = 60 + r() * 140; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 20, 80, x - 25, 170, x + 10, S); g.stroke(); }
+      g.fillStyle = P.road.edge; g.fillRect(0, 0, 7, S); g.fillRect(S - 7, 0, 7, S);
+      g.fillStyle = P.road.lane; g.fillRect(84, 0, 5, 110); g.fillRect(168, 0, 5, 110);
+      return HI(new THREE.CanvasTexture(c));
     }
     case 'tex:wall': {
-      const [c, g] = canvas(32, 16);
-      g.fillStyle = P.wall.base; g.fillRect(0, 0, 32, 16);
-      g.fillStyle = P.wall.top; g.fillRect(0, 0, 32, 2);
-      g.fillStyle = P.wall.slats;
-      for (let x = 0; x < 32; x += 8) g.fillRect(x, 4, 4, 10);
-      g.fillStyle = P.wall.top; g.fillRect(0, 14, 32, 1);
-      return PX(new THREE.CanvasTexture(c));
+      // concrete jersey barrier: seams, grime, a color stripe and reflectors
+      const r = srng(11);
+      const [c, g] = canvas(128, 64);
+      g.fillStyle = P.wall.base; g.fillRect(0, 0, 128, 64);
+      for (let i = 0; i < 700; i++) { g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)'; g.fillRect(r() * 128, r() * 64, 2, 1); }
+      const grad = g.createLinearGradient(0, 30, 0, 64); grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(0,0,0,0.35)');
+      g.fillStyle = grad; g.fillRect(0, 30, 128, 34);
+      g.fillStyle = 'rgba(0,0,0,0.3)'; for (let x = 0; x < 128; x += 64) g.fillRect(x, 0, 2, 64);
+      g.fillStyle = P.wall.top; g.fillRect(0, 2, 128, 7);
+      g.fillStyle = P.wall.slats; g.fillRect(0, 12, 128, 3);
+      g.fillStyle = '#ffd27a'; for (let x = 30; x < 128; x += 64) g.fillRect(x, 22, 5, 5);
+      return HI(new THREE.CanvasTexture(c));
     }
     case 'tex:pillar': {
-      const [c, g] = canvas(16, 64);
-      g.fillStyle = P.pillar.base; g.fillRect(0, 0, 16, 64);
-      g.fillStyle = P.pillar.shade; g.fillRect(0, 0, 4, 64);
-      // lighthouse-style bands
-      for (let y = 0; y < 64; y += 16) { g.fillStyle = P.pillar.band; g.fillRect(0, y, 16, 6); }
-      for (let y = 10; y < 64; y += 16) { g.fillStyle = P.pillar.dot; g.fillRect(6, y, 4, 2); }
-      return PX(new THREE.CanvasTexture(c));
+      const r = srng(5);
+      const [c, g] = canvas(64, 256);
+      g.fillStyle = P.pillar.base; g.fillRect(0, 0, 64, 256);
+      g.fillStyle = P.pillar.shade; g.fillRect(0, 0, 14, 256);
+      for (let i = 0; i < 500; i++) { g.fillStyle = 'rgba(0,0,0,0.07)'; g.fillRect(r() * 64, r() * 256, 2, 2); }
+      for (let y = 0; y < 256; y += 64) { g.fillStyle = P.pillar.band; g.fillRect(0, y, 64, 22); g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, y + 20, 64, 2); }
+      for (let y = 40; y < 256; y += 64) { g.fillStyle = P.pillar.dot; g.fillRect(26, y, 12, 6); }
+      return HI(new THREE.CanvasTexture(c));
     }
     case 'tex:tunnel': {
       // u = around the tube (0.75 = floor), v = along it. Mostly see-through glass.
@@ -77,52 +105,54 @@ export function makeTexture(name: string): THREE.Texture {
     }
     // ---- glow maps: black except the parts that light up at night ----
     case 'tex:road:glow': {
-      const [c, g] = canvas(64, 64);
-      g.fillStyle = '#000'; g.fillRect(0, 0, 64, 64);
-      g.fillStyle = P.id === 'coastal' ? '#9fe8ff' : P.road.edge; g.fillRect(0, 0, 2, 64); g.fillRect(62, 0, 2, 64);
-      g.fillStyle = P.id === 'coastal' ? '#ffb0a0' : P.road.lane; g.fillRect(21, 0, 1, 28); g.fillRect(42, 0, 1, 28);
-      return PX(new THREE.CanvasTexture(c));
+      const S = 256;
+      const [c, g] = canvas(S, S);
+      g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
+      g.fillStyle = P.id === 'coastal' ? '#9fe8ff' : P.road.edge; g.fillRect(0, 0, 7, S); g.fillRect(S - 7, 0, 7, S);
+      g.fillStyle = P.id === 'coastal' ? '#ffb0a0' : P.road.lane; g.fillRect(84, 0, 5, 110); g.fillRect(168, 0, 5, 110);
+      return HI(new THREE.CanvasTexture(c));
     }
     case 'tex:wall:glow': {
-      const [c, g] = canvas(32, 16);
-      g.fillStyle = '#000'; g.fillRect(0, 0, 32, 16);
-      g.fillStyle = P.wall.top; g.fillRect(0, 0, 32, 2); g.fillRect(0, 14, 32, 1);
-      return PX(new THREE.CanvasTexture(c));
+      const [c, g] = canvas(128, 64);
+      g.fillStyle = '#000'; g.fillRect(0, 0, 128, 64);
+      g.fillStyle = P.wall.top; g.fillRect(0, 2, 128, 7);
+      g.fillStyle = '#ffd27a'; for (let x = 30; x < 128; x += 64) g.fillRect(x, 22, 5, 5);
+      return HI(new THREE.CanvasTexture(c));
     }
     case 'tex:pillar:glow': {
-      const [c, g] = canvas(16, 64);
-      g.fillStyle = '#000'; g.fillRect(0, 0, 16, 64);
-      for (let y = 0; y < 64; y += 16) { g.fillStyle = P.pillar.band; g.fillRect(0, y + 2, 16, 2); }
-      for (let y = 10; y < 64; y += 16) { g.fillStyle = '#fff6d0'; g.fillRect(6, y, 4, 2); }
-      return PX(new THREE.CanvasTexture(c));
+      const [c, g] = canvas(64, 256);
+      g.fillStyle = '#000'; g.fillRect(0, 0, 64, 256);
+      for (let y = 0; y < 256; y += 64) { g.fillStyle = P.pillar.band; g.fillRect(0, y + 8, 64, 5); }
+      for (let y = 40; y < 256; y += 64) { g.fillStyle = '#fff6d0'; g.fillRect(26, y, 12, 6); }
+      return HI(new THREE.CanvasTexture(c));
     }
     case 'tex:windows:glow': {
-      // lit windows on the same 4px grid as the facade texture
-      const [c, g] = canvas(32, 64);
-      g.fillStyle = '#000'; g.fillRect(0, 0, 32, 64);
-      const cols = P.id === 'coastal' ? ['#ffd88a', '#ffe9b0', '#ffc07a', '#bfe8ff'] : ['#ffcf6b', '#6bf3ff', '#ff6bd9', '#a98bff'];
-      for (let y = 2; y < 64; y += 4) for (let x = 2; x < 32; x += 4) {
-        if (Math.random() < 0.4) { g.fillStyle = cols[(Math.random() * cols.length) | 0]; g.fillRect(x, y, 2, 2); }
+      // lit windows on the same grid as the facade (64x128, 8px floors)
+      const r = srng(23);
+      const [c, g] = canvas(64, 128);
+      g.fillStyle = '#000'; g.fillRect(0, 0, 64, 128);
+      const cols = P.id === 'coastal' ? ['#ffd88a', '#ffe9b0', '#ffc07a', '#bfe8ff'] : ['#ffcf6b', '#6bf3ff', '#ff6bd9', '#a98bff', '#ffe0a0'];
+      for (let y = 2; y < 128; y += 8) for (let x = 3; x < 64; x += 6) {
+        if (r() < 0.42) { g.fillStyle = cols[(r() * cols.length) | 0]; g.fillRect(x, y, 4, 5); }
       }
-      return PX(new THREE.CanvasTexture(c));
+      return HI(new THREE.CanvasTexture(c));
     }
     case 'tex:windows': {
-      const [c, g] = canvas(32, 64);
-      if (P.id === 'coastal') {
-        // sunlit pastel facades with pale windows and balcony stripes
-        g.fillStyle = '#f7efe4'; g.fillRect(0, 0, 32, 64);
-        for (let y = 2; y < 64; y += 4) for (let x = 2; x < 32; x += 4) {
-          g.fillStyle = Math.random() < 0.5 ? '#bcd6e3' : '#d7e6ec'; g.fillRect(x, y, 2, 2);
-        }
-        g.fillStyle = '#e8dccb'; for (let y = 0; y < 64; y += 8) g.fillRect(0, y, 32, 1);
-      } else {
-        g.fillStyle = '#07050d'; g.fillRect(0, 0, 32, 64);
-        const cols = ['#ffcf6b', '#6bf3ff', '#ff6bd9', '#a98bff'];
-        for (let y = 2; y < 64; y += 4) for (let x = 2; x < 32; x += 4) {
-          if (Math.random() < 0.35) { g.fillStyle = cols[(Math.random() * cols.length) | 0]; g.fillRect(x, y, 2, 2); }
+      // facade: floor bands, window grid with mullions, a few blinds drawn
+      const r = srng(23);
+      const [c, g] = canvas(64, 128);
+      const day = P.id === 'coastal';
+      g.fillStyle = day ? '#f2e8dc' : '#141024'; g.fillRect(0, 0, 64, 128);
+      for (let y = 2; y < 128; y += 8) {
+        g.fillStyle = day ? '#e0d4c4' : '#0a0814'; g.fillRect(0, y - 2, 64, 1);
+        for (let x = 3; x < 64; x += 6) {
+          const blind = r() < 0.25;
+          g.fillStyle = day ? (blind ? '#e8dccb' : r() < 0.5 ? '#9cc0d4' : '#b6d2e0') : (blind ? '#2a2236' : r() < 0.5 ? '#1c2440' : '#242c4a');
+          g.fillRect(x, y, 4, 5);
+          g.fillStyle = day ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.08)'; g.fillRect(x, y, 1, 5);
         }
       }
-      return PX(new THREE.CanvasTexture(c));
+      return HI(new THREE.CanvasTexture(c));
     }
   }
   const [c, g] = canvas(8, 8);
@@ -245,114 +275,118 @@ export function makeLabel(text: string, color = '#ffffff', bg = P.labelBg): THRE
 
 // ------------------------------------------------------------------ models
 const mat = (name: string, color: number, opts: THREE.MeshStandardMaterialParameters = {}) => {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.4, flatShading: true, ...opts });
+  const m = toon({ color, ...opts });
   m.name = name;
   return m;
 };
 
 function wheel(radius: number, name: string, glow: THREE.Material, tireMat: THREE.Material, hubMat: THREE.Material) {
   const g = new THREE.Group(); g.name = name;
-  const tire = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.8, radius * 0.22, 6, 16), tireMat);
+  // fat tire, dark disc rim, hubless glow ring
+  const tire = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.74, radius * 0.3, 10, 28), tireMat);
   tire.rotation.y = Math.PI / 2;
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.62, radius * 0.05, 4, 16), glow);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.52, radius * 0.52, radius * 0.5, 24), hubMat);
+  rim.rotation.z = Math.PI / 2;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.56, radius * 0.045, 6, 28), glow);
   ring.rotation.y = Math.PI / 2;
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.22, radius * 0.22, 0.22, 8), hubMat);
-  hub.rotation.z = Math.PI / 2;
-  g.add(tire, ring, hub);
-  // spokes so the spin reads
+  g.add(tire, rim);
+  for (const side of [-1, 1]) {
+    const r2 = ring.clone(); r2.position.x = side * radius * 0.26; g.add(r2);
+  }
+  // spokes/slots so the spin reads
   for (let i = 0; i < 3; i++) {
-    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.04, radius * 1.2, 0.05), hubMat);
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.52, radius * 0.9, radius * 0.12), tireMat);
     sp.rotation.x = (i * Math.PI) / 3;
     g.add(sp);
   }
   return g;
 }
 
-/** A raked cyberpunk chopper. 'starter' is the beat-up first bike. */
+/**
+ * Futuristic full-fairing sport bike: long low body, big rounded front cowl with
+ * a dark canopy, fat wheels with glowing hubless rims and a rounded tail pod.
+ * 'starter' is the plain primer version.
+ */
 export function makeBike(style: string): THREE.Group {
   const starter = style !== 'bike:cruiser';
   const root = new THREE.Group();
-  const paint = mat('paint', starter ? 0xb08a6a : 0x333344, { metalness: starter ? 0.2 : 0.7, roughness: starter ? 0.8 : 0.3 });
-  const glow = mat('glow', 0x19e6ff, { emissive: 0x19e6ff, emissiveIntensity: starter ? 1.2 : 2.5 });
-  const chrome = mat('chrome', starter ? 0x6d6a66 : 0xd6dbe6, { metalness: 0.9, roughness: starter ? 0.6 : 0.15 });
-  const dark = mat('dark', 0x121018, { roughness: 0.9, metalness: 0.1 });
-  const light = mat('headlight', 0xffffff, { emissive: 0xfff3c4, emissiveIntensity: 3 });
-  const tail = mat('taillight', 0xff2040, { emissive: 0xff2040, emissiveIntensity: 3 });
+  const paint = mat('paint', starter ? 0x8d8a84 : 0xd8302a);
+  const glow = mat('glow', 0x19e6ff, { emissive: 0x19e6ff, emissiveIntensity: starter ? 1.3 : 2.2 });
+  const dark = mat('dark', 0x1c1822);
+  const metal = mat('chrome', starter ? 0x6d6a66 : 0xbfc4cc);
+  const glass = mat('glass', 0x1a2438, { emissive: 0x0a1830, emissiveIntensity: 0.4 });
+  const light = mat('headlight', 0xffffff, { emissive: 0xfff3d4, emissiveIntensity: 3 });
+  const tail = mat('taillight', 0xff2030, { emissive: 0xff2030, emissiveIntensity: 3 });
 
-  const fr = starter ? 0.4 : 0.46, rr = starter ? 0.44 : 0.52;
-  const wf = wheel(fr, 'wheel_front', glow, dark, chrome); wf.position.set(0, fr, -1.55);
-  const wr = wheel(rr, 'wheel_rear', glow, dark, chrome); wr.position.set(0, rr, 0.95);
+  const fr = 0.46, rr = 0.5;
+  const wf = wheel(fr, 'wheel_front', glow, dark, metal); wf.position.set(0, fr, -1.25);
+  const wr = wheel(rr, 'wheel_rear', glow, dark, metal); wr.position.set(0, rr, 1.0);
   root.add(wf, wr);
 
-  // frame spine + tank + tail
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 1.5), paint); body.position.set(0, 0.72, -0.05); root.add(body);
-  const tank = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.3, 0.7), paint); tank.position.set(0, 0.95, -0.45); tank.rotation.x = 0.12; root.add(tank);
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.04, 0.6), glow); stripe.position.set(0, 0.98, -0.45); stripe.rotation.x = 0.12; root.add(stripe);
-  const fender = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.8), paint); fender.position.set(0, rr * 2 + 0.05, 0.85); fender.rotation.x = -0.25; root.add(fender);
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.55), dark); seat.position.set(0, 0.88, 0.2); root.add(seat);
-  // engine
-  const eng = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.38, 0.5), chrome); eng.position.set(0, 0.5, -0.25); root.add(eng);
+  // main body (capsule along Z) + belly pan
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.25, 6, 14), paint);
+  body.rotation.x = Math.PI / 2; body.scale.set(1.25, 1, 0.95); body.position.set(0, 0.72, 0.05);
+  root.add(body);
+  const belly = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.2, 1.5), dark); belly.position.set(0, 0.46, 0.05); root.add(belly);
+  // big rounded front cowl + canopy
+  const cowl = new THREE.Mesh(new THREE.SphereGeometry(0.5, 20, 14), paint);
+  cowl.scale.set(0.95, 0.9, 1.55); cowl.position.set(0, 0.86, -0.78); root.add(cowl);
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), glass);
+  canopy.scale.set(0.9, 0.75, 1.45); canopy.position.set(0, 1.02, -0.62); canopy.rotation.x = -0.18; root.add(canopy);
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.3), dark); nose.position.set(0, 0.68, -1.5); root.add(nose);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), light); head.scale.set(1.6, 0.8, 0.6); head.position.set(0, 0.86, -1.55); root.add(head);
+  // front fender hugging the wheel
+  const fender = new THREE.Mesh(new THREE.TorusGeometry(fr + 0.06, 0.07, 6, 16, Math.PI * 0.9), paint);
+  fender.rotation.y = Math.PI / 2; fender.rotation.x = Math.PI * 0.08; fender.position.set(0, fr, -1.25); root.add(fender);
+  // seat + rounded tail pod with a light bar
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.12, 0.62), dark); seat.position.set(0, 1.02, 0.3); root.add(seat);
+  const tailPod = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 10), paint);
+  tailPod.scale.set(1.05, 0.75, 1.3); tailPod.position.set(0, 0.95, 0.85); root.add(tailPod);
+  const tl = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.06), tail); tl.name = 'taillight'; tl.position.set(0, 1.0, 1.36); root.add(tl);
+  // side intakes, swingarm and glow stripes
   for (const side of [-1, 1]) {
-    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.42, 6), chrome);
-    cyl.position.set(side * 0.16, 0.78, -0.25); cyl.rotation.z = side * 0.5; root.add(cyl);
-    // exhausts
-    const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.3, 6), chrome);
-    ex.rotation.x = Math.PI / 2 - 0.08; ex.position.set(side * 0.25, 0.42, 0.55); root.add(ex);
-    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 6), glow);
-    tip.rotation.x = Math.PI / 2; tip.position.set(side * 0.25, 0.45, 1.2); root.add(tip);
-    // raked fork
-    const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.15, 5), chrome);
-    fork.position.set(side * 0.1, 0.95, -1.28); fork.rotation.x = -0.62; root.add(fork);
-    // ape-hanger bars
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 4), chrome);
-    bar.position.set(side * 0.22, 1.42, -0.92); bar.rotation.z = side * 0.35; root.add(bar);
+    const intake = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.5), dark); intake.position.set(side * 0.39, 0.72, -0.55); root.add(intake);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.95), metal); arm.position.set(side * 0.27, 0.5, 0.62); arm.rotation.x = 0.06; root.add(arm);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.035, 1.5), glow); stripe.position.set(side * 0.38, 0.58, 0.0); root.add(stripe);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.34, 6), metal);
+    bar.position.set(side * 0.26, 1.08, -0.42); bar.rotation.z = side * 1.2; root.add(bar);
   }
-  const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.36, 4), chrome);
-  cross.rotation.z = Math.PI / 2; cross.position.set(0, 1.2, -0.95); root.add(cross);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 4), light); head.position.set(0, 1.08, -1.15); root.add(head);
-  const tl = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.04), tail); tl.position.set(0, rr * 2 + 0.05, 1.25); root.add(tl);
-  // under-glow strip
-  const under = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 1.6), glow); under.position.set(0, 0.36, -0.2); root.add(under);
-
-  if (starter) {
-    // rust patches & a mismatched panel
-    const patch = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.12, 0.2), mat('rust', 0x6b3a22, { roughness: 1, metalness: 0 }));
-    patch.position.set(0, 0.92, -0.25); root.add(patch);
+  // two-tone side panels: a darker lower fairing under the glow stripe
+  const lower = mat('paint_dark', starter ? 0x5e5b57 : 0x2a1c24);
+  for (const side of [-1, 1]) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 1.15), lower);
+    panel.position.set(side * 0.37, 0.6, 0.02);
+    root.add(panel);
   }
-  const mount = new THREE.Object3D(); mount.name = 'rider_mount'; mount.position.set(0, 0.9, 0.15); root.add(mount);
+  const mount = new THREE.Object3D(); mount.name = 'rider_mount'; mount.position.set(0, 1.02, 0.25); root.add(mount);
   return root;
 }
 
-/** Rider: starts in a plain white tee. Materials: "jacket", "helmet", "pants". */
+/** Rider tucked low over the cowl. Starts in a plain white tee. Materials: "jacket", "helmet", "pants". */
 export function makeRider(): THREE.Group {
   const root = new THREE.Group();
-  const shirt = mat('jacket', 0xf2f2f2, { roughness: 0.9, metalness: 0 });
-  const skin = mat('skin', 0xc99a7a, { roughness: 0.9, metalness: 0 });
-  const pants = mat('pants', 0x2d3f66, { roughness: 0.9, metalness: 0 });
-  const helmet = mat('helmet', 0x202028, { roughness: 0.3, metalness: 0.5 });
-  const visor = mat('visor', 0x19e6ff, { emissive: 0x19e6ff, emissiveIntensity: 1.5 });
-  const boots = mat('boots', 0x15121a, { roughness: 0.8 });
+  const shirt = mat('jacket', 0xf2f2f2);
+  const skin = mat('skin', 0xc99a7a);
+  const pants = mat('pants', 0x2d3f66);
+  const helmet = mat('helmet', 0x24222c);
+  const visor = mat('visor', 0x7fe8ff, { emissive: 0x3fc8ff, emissiveIntensity: 1.2 });
+  const boots = mat('boots', 0x15121a);
 
-  // torso leaning forward toward the bars
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.25), shirt);
-  torso.position.set(0, 0.32, -0.08); torso.rotation.x = -0.35; root.add(torso);
-  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), helmet); helm.position.set(0, 0.72, -0.26); root.add(helm);
-  const vis = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.06), visor); vis.position.set(0, 0.73, -0.42); root.add(vis);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.26), shirt);
+  torso.position.set(0, 0.22, -0.12); torso.rotation.x = -0.95; root.add(torso);
+  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), helmet); helm.position.set(0, 0.47, -0.42); root.add(helm);
+  const vis = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.08, 0.06), visor); vis.position.set(0, 0.47, -0.58); vis.rotation.x = 0.3; root.add(vis);
   for (const side of [-1, 1]) {
-    // arms reaching up to ape-hangers
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.36, 0.1), skin);
-    upper.position.set(side * 0.27, 0.42, -0.34); upper.rotation.x = -1.0; upper.rotation.z = side * 0.25; root.add(upper);
-    const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.14, 0.13), shirt);
-    sleeve.position.set(side * 0.24, 0.52, -0.2); root.add(sleeve);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.36, 0.11), shirt);
+    upper.position.set(side * 0.27, 0.22, -0.42); upper.rotation.x = -1.3; root.add(upper);
     const fore = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.32, 0.09), skin);
-    fore.position.set(side * 0.33, 0.55, -0.62); fore.rotation.x = -0.2; root.add(fore);
-    // legs
-    const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.45), pants);
-    thigh.position.set(side * 0.2, 0.02, -0.25); root.add(thigh);
-    const shin = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.42, 0.13), pants);
-    shin.position.set(side * 0.24, -0.18, -0.5); shin.rotation.x = 0.5; root.add(shin);
+    fore.position.set(side * 0.28, 0.12, -0.68); fore.rotation.x = -0.4; root.add(fore);
+    const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.46), pants);
+    thigh.position.set(side * 0.22, -0.02, 0.0); thigh.rotation.x = 0.25; root.add(thigh);
+    const shin = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.4, 0.13), pants);
+    shin.position.set(side * 0.27, -0.12, 0.28); shin.rotation.x = -0.9; root.add(shin);
     const boot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.24), boots);
-    boot.position.set(side * 0.25, -0.38, -0.62); root.add(boot);
+    boot.position.set(side * 0.28, -0.3, 0.42); root.add(boot);
   }
   return root;
 }
