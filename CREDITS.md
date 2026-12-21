@@ -1,4 +1,6 @@
-# Sound credits
+# Credits
+
+## Sound
 
 All recorded sound effects come from [Freesound](https://freesound.org) and are released under
 **Creative Commons 0** (public domain): free to use, modify and ship, with no attribution required.
@@ -40,3 +42,15 @@ The music/soundscapes are generated live in the browser (`src/audio/soundscape.t
 | `wreck` | [S38-24 Big heavy car crash.wav](https://freesound.org/people/craigsmith/sounds/675902/) | craigsmith | CC0 |
 | `wreck_2` | [S30-30 Heavy short car crash.wav](https://freesound.org/people/craigsmith/sounds/675259/) | craigsmith | CC0 |
 | `wreck_3` | [S37-14 Two cars crash foley; good metallic bump.wav](https://freesound.org/people/craigsmith/sounds/675466/) | craigsmith | CC0 |
+
+## Textures
+
+The surface detail maps come from photo-scanned CC0 (public-domain) textures. Each one is turned to greyscale and high-pass filtered into fine grain, then multiplied very lightly over the game's flat toon colours (`addDetail` in `src/render/materials.ts`). They're stored in `public/assets/textures/`.
+
+| Detail map | Used on | Source | By | License |
+|---|---|---|---|---|
+| `detail_asphalt_a` | road | [Asphalt 031](https://ambientcg.com/view?id=Asphalt031), ambientCG | Lennart Demes | CC0 |
+| `detail_concrete_wall` | barriers, medians, blocks, supports | [Concrete Wall 008](https://polyhaven.com/a/concrete_wall_008), Poly Haven | Dario Barresi, Charlotte Baglioni | CC0 |
+| `detail_plaster` | buildings | [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall), Poly Haven | Amal Kumar | CC0 |
+
+Particle sprites (smoke puffs, sparks) and skid marks are generated in code.

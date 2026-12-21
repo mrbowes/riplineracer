@@ -7,7 +7,7 @@ import { Assets } from './assets';
 import { GROUND_Y } from './trackMesh';
 import { makeLabel, makeSprite } from './placeholders';
 import { P } from './palette';
-import { toon, outlineMaterial } from './materials';
+import { toon, outlineMaterial, addDetail } from './materials';
 import { registerGlow } from './lighting';
 import { LightState } from './timeOfDay';
 import { buildLandmarks, Rain } from './landmarks';
@@ -311,6 +311,7 @@ export class Environment {
       const tex = winTex.clone(); tex.repeat.set(2, ch / 24); tex.needsUpdate = true;
       const glow = assets.texture('texture.skyline.glow').clone(); glow.repeat.set(2, ch / 24); glow.needsUpdate = true;
       const mat = registerGlow(toon({ map: tex, emissiveMap: glow, emissive: 0xffffff, roughness: 0.8, metalness: t.daylight ? 0 : 0.2 }), 0.03, 1.5);
+      addDetail(mat, 'detail_plaster', 14, 0.28, 400);
       const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, list.length);
       const m = new THREE.Matrix4(), col = new THREE.Color();
       list.forEach((b, i) => {

@@ -55,6 +55,31 @@ export class BikeView {
   /** direction toward the sun (blob shadows lean away from it when real shadows are off) */
   sunDir = { x: 0, y: 1, z: 0 };
   private realShadows: boolean;
+  // body language
+  private accel = 0;
+  private squashV = 0;
+  private squashX = 0;
+  private suspension = new THREE.Group();
+
+  /** current lean (radians, + = leaning left) */
+  get leanAngle() { return this.lean.rotation.z; }
+  setAccel(a: number) { this.accel = a; }
+  /** landing: compress the suspension (spring-damped back out in update) */
+  squash(impact: number) { this.squashV -= Math.min(4, impact * 0.18); }
+  /** world-space forward / up / right of the bike (not leaned) */
+  basis(fwd: THREE.Vector3, up: THREE.Vector3, right: THREE.Vector3) {
+    fwd.copy(this.worldFwd); up.copy(this.worldUp); right.crossVectors(fwd, up).normalize();
+  }
+  /** where a wheel touches the road, in world space */
+  contact(which: 'front' | 'rear', out: THREE.Vector3) {
+    out.set(0, 0.02, which === 'front' ? -1.25 : 1.0);
+    return this.root.localToWorld(out);
+  }
+  /** the exhaust outlet, in world space (follows the lean) */
+  exhaust(out: THREE.Vector3) {
+    out.set(0, 0.45, 1.55);
+    return this.model.localToWorld(out);
+  }
 
   constructor(private scene: THREE.Scene, assets: Assets, bike: Bike, isLocal: boolean, flying = false, realShadows = false) {
     this.realShadows = realShadows;
@@ -78,7 +103,8 @@ export class BikeView {
     addOutlines(this.model, 0.03);
     this.taillight = this.model.getObjectByName('taillight') ?? null;
     this.trail = new LightTrail(scene, bike.color);
-    this.lean.add(this.model);
+    this.suspension.add(this.model);
+    this.lean.add(this.suspension);
     this.root.add(this.lean);
 
     if (!isLocal) {
@@ -152,12 +178,24 @@ export class BikeView {
     if (this.worldVelDir.lengthSq() < 1e-6) this.worldVelDir.copy(basis.fwd);
     this.worldVelDir.normalize();
 
-    // lean into turns, pitch with vertical speed, swing lean when tethered
-    let leanAmt = -b.steerVisual * 0.5;
+    // lean into turns: more the faster you go, plus whatever the bend itself asks for
+    const fast = Math.min(1, speed / 50);
+    const bendLean = this.flying ? 0 : Math.atan((b.vs * b.vs * track.curvatureAt(pose.s)) / 28);
+    let leanAmt = -b.steerVisual * (0.22 + 0.4 * fast) - bendLean * 0.8;
+    if (b.powerTurning && speed > 12) leanAmt *= 1.25;
     if (b.rip.phase === 'attached') leanAmt = -b.rip.side * 0.6;
-    this.lean.rotation.z += (leanAmt - this.lean.rotation.z) * Math.min(1, dt * 10);
-    this.lean.rotation.x = this.flying ? (pose.pitch ?? b.pitch) : b.grounded ? 0 : Math.max(-0.4, Math.min(0.4, b.vh * 0.02));
+    leanAmt = Math.max(-0.75, Math.min(0.75, leanAmt));
+    this.lean.rotation.z += (leanAmt - this.lean.rotation.z) * Math.min(1, dt * 8);
+    // nose dips under braking, lifts a touch under hard acceleration; pitches with vertical speed in the air
+    const pitchAccel = Math.max(-0.07, Math.min(0.05, this.accel * 0.0025));
+    const targetPitch = this.flying ? (pose.pitch ?? b.pitch) : b.grounded ? pitchAccel : Math.max(-0.4, Math.min(0.4, b.vh * 0.02));
+    this.lean.rotation.x += (targetPitch - this.lean.rotation.x) * Math.min(1, dt * (b.grounded ? 6 : 10));
     this.lean.position.y = Math.abs(Math.sin(this.lean.rotation.z)) * -0.1;
+    // suspension: spring-damper after landings, a little chatter at speed
+    this.squashV += (-this.squashX * 90 - this.squashV * 11) * dt;
+    this.squashX += this.squashV * dt;
+    const chatter = b.grounded && speed > 20 ? Math.sin(time * 37 + this.color) * 0.006 * fast : 0;
+    this.suspension.position.y = Math.max(-0.25, this.squashX * 0.12) + chatter;
 
     for (const w of this.wheels) w.rotation.x -= (speed / 0.45) * dt;
     const boosting = b.boostTimer > 0 || b.boosting;
@@ -284,8 +322,14 @@ export class Particles {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+    // round, soft-edged dots instead of squares
+    const c = document.createElement('canvas'); c.width = c.height = 32;
+    const cg = c.getContext('2d')!;
+    const gr = cg.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    cg.fillStyle = gr; cg.fillRect(0, 0, 32, 32);
     this.points = new THREE.Points(g, new THREE.PointsMaterial({
-      size: 0.45, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+      size: 0.5, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, map: new THREE.CanvasTexture(c),
     }));
     this.points.frustumCulled = false;
     scene.add(this.points);

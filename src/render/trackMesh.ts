@@ -7,7 +7,7 @@ import { ARENA_MARGIN } from '../sim/arenaWorld';
 import { Assets } from './assets';
 import { makeLabel, srng } from './placeholders';
 import { P } from './palette';
-import { toon } from './materials';
+import { toon, addDetail } from './materials';
 import { registerGlow } from './lighting';
 
 const ROAD_STEP = 2;      // meters between cross-sections
@@ -90,6 +90,7 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
     roughness: P.id === 'coastal' ? 0.9 : 0.75, metalness: P.id === 'coastal' ? 0 : 0.25, side: THREE.DoubleSide,
   });
   registerGlow(roadMat, 0.05, 1.3);
+  addDetail(roadMat, 'detail_asphalt_a', 3, 0.22);
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.receiveShadow = true;
   group.add(roadMesh);
@@ -107,6 +108,7 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
     transparent: true, opacity: P.wall.opacity, side: THREE.DoubleSide, depthWrite: false,
   });
   registerGlow(wallMat, 0.1, 1.6);
+  addDetail(wallMat, 'detail_concrete_wall', 6, 0.3);
   wallMat.vertexColors = true;
   const wallMesh = new THREE.Mesh(wallGeo, wallMat);
   const fullIdx = Uint32Array.from(wallIdx);
@@ -139,7 +141,7 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
   group.add(new THREE.Mesh(skirtGeo, toon({ color: P.skirt, roughness: 0.9, side: THREE.DoubleSide })));
 
   // ---------- supports under the highway ----------
-  const supportMat = toon({ color: P.support, roughness: 0.8, metalness: 0.3 });
+  const supportMat = addDetail(toon({ color: P.support, roughness: 0.8, metalness: 0.3 }), 'detail_concrete_wall', 7, 0.35);
   const supportGlow = registerGlow(toon({ color: P.supportGlow, emissive: P.supportGlow }), 0.2, 1.8);
   for (let s = 20; s < L; s += 45) {
     const ft = track.featureAt(s);
@@ -161,7 +163,7 @@ export function buildTrackMesh(track: Track, assets: Assets): THREE.Group {
   // ---------- pillars (ripline anchors) ----------
   const pillarTex = assets.texture('texture.pillar');
   const pillarViews: { whole: THREE.Group; stump: THREE.Object3D }[] = [];
-  const blockMat = toon({ map: wallTex, color: 0xffffff });
+  const blockMat = addDetail(toon({ map: wallTex, color: 0xffffff }), 'detail_concrete_wall', 5, 0.3);
   const blockStripe = registerGlow(toon({ color: P.hazard, emissive: P.hazard }), 0.5, 2.2);
   for (const p of track.pillars) {
     if (p.block) {
@@ -516,7 +518,7 @@ function stripeTex(draw: (g: CanvasRenderingContext2D, w: number, h: number) => 
 function addForks(group: THREE.Group, track: Track, wallTex: THREE.Texture) {
   const hw = track.halfWidth;
   const coastal = P.id === 'coastal';
-  const medianMat = toon({ map: wallTex, color: 0xffffff, side: THREE.DoubleSide });
+  const medianMat = addDetail(toon({ map: wallTex, color: 0xffffff, side: THREE.DoubleSide }), 'detail_concrete_wall', 5, 0.3);
   const capMat = registerGlow(toon({ color: P.hazard, emissive: P.hazard }), 0.6, 2.4);
   const padTex = stripeTex((g, w, h) => {
     g.fillStyle = coastal ? '#4fb3c8' : '#0a2a3a'; g.fillRect(0, 0, w, h);
@@ -599,7 +601,7 @@ function addArena(group: THREE.Group, track: Track, wallTex: THREE.Texture) {
   const hw = track.halfWidth, L = track.length;
   const s0 = ARENA_MARGIN, s1 = L - ARENA_MARGIN;
   const coastal = P.id === 'coastal';
-  const endMat = toon({ map: wallTex, color: 0xffffff });
+  const endMat = addDetail(toon({ map: wallTex, color: 0xffffff }), 'detail_concrete_wall', 5, 0.3);
   const stripe = registerGlow(toon({ color: P.hazard, emissive: P.hazard }), 0.5, 2.2);
   for (const s of [s0, s1]) {
     const g = new THREE.Group();

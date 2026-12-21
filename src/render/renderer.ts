@@ -10,6 +10,7 @@ import { Bike, GameEvent } from '../sim/types';
 import { Assets } from './assets';
 import { buildTrackMesh } from './trackMesh';
 import { DebrisView } from './debris';
+import { BikeFx } from './bikefx';
 import { ZoneView } from './zone';
 import { ArenaWorld } from '../sim/arenaWorld';
 import { CONFIG } from '../sim/config';
@@ -35,6 +36,7 @@ export class GameRenderer {
   private loot: LootView[] = [];
   private particles: Particles;
   private debris!: DebrisView;
+  private fx: BikeFx | null = null;
   private zoneView: ZoneView | null = null;
   private seenDestruction = -1;
   private world!: World;
@@ -102,6 +104,8 @@ export class GameRenderer {
   /** Swap in a fresh World (new race) without rebuilding the static scene. */
   setWorld(world: World) {
     this.world = world;
+    this.fx?.dispose();
+    this.fx = new BikeFx(this.scene, this.opts.weather);
     for (const v of this.bikes.values()) v.dispose();
     this.bikes.clear();
     for (const l of this.loot) this.scene.remove(l.group);
@@ -149,8 +153,10 @@ export class GameRenderer {
         this.rig.kick(e.boost * 90);
       } else if (e.type === 'pickup' && e.bike === this.focusId && e.kind === 'speed') {
         this.rig.kick(10);
-      } else if (e.type === 'land' && e.bike === this.focusId && e.impact > 12) {
-        this.rig.shake(Math.min(0.8, e.impact / 40));
+      } else if (e.type === 'land') {
+        const v = this.bikes.get(e.bike);
+        if (v) this.fx?.land(v, e.impact);
+        if (e.bike === this.focusId && e.impact > 12) this.rig.shake(Math.min(0.8, e.impact / 40));
       } else if (e.type === 'wallBreak' || e.type === 'wallHit') {
         const tr = this.world.track;
         const s = (e.panel + 0.5) * CONFIG.destruction.wallPanel;
@@ -216,6 +222,11 @@ export class GameRenderer {
       this.zoneView.update(world, time);
     }
     this.particles.update(dt);
+    if (this.fx) {
+      const h = this.renderer.domElement.height;
+      this.fx.setView(h, this.rig.camera.fov, this.scene.fog instanceof THREE.Fog ? this.scene.fog : null);
+      this.fx.update(world, this.bikes, this.rig.camera.position, dt, time);
+    }
 
     const focus = this.focusId !== null ? world.bike(this.focusId) : undefined;
     const fv = focus && this.bikes.get(focus.id);

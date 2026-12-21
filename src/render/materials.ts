@@ -64,3 +64,70 @@ export function addOutlines(root: THREE.Object3D, width = 0.035, color = 0x1a142
     m.add(o);
   }
 }
+
+// ------------------------------------------------------------------ detail maps
+// Photo-sourced grain (CC0, see CREDITS.md) multiplied very lightly over the flat
+// toon colours, projected in world space so it works on any mesh (incl. instanced),
+// and faded out with distance so it never shimmers.
+
+const detailCache = new Map<string, { tex: THREE.Texture; ready: { value: number } }>();
+function detailTexture(name: string) {
+  let d = detailCache.get(name);
+  if (!d) {
+    const ready = { value: 0 };
+    const tex = new THREE.TextureLoader().load(`./assets/textures/${name}.jpg`, () => { ready.value = 1; }, undefined, () => { ready.value = 0; });
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.anisotropy = 8;
+    d = { tex, ready };
+    detailCache.set(name, d);
+  }
+  return d;
+}
+
+/**
+ * Add subtle surface grain to a material.
+ * @param name   file in assets/textures (detail_asphalt_a, detail_concrete_wall, detail_plaster)
+ * @param metres size of one texture tile in world metres
+ * @param strength 0..1 — how far the grain pushes the colour (keep it low: 0.15-0.35)
+ */
+export function addDetail<M extends THREE.Material>(mat: M, name: string, metres: number, strength: number, fadeFar = 160): M {
+  const d = detailTexture(name);
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, r) => {
+    prev?.call(mat, shader, r);
+    shader.uniforms.detailMap = { value: d.tex };
+    shader.uniforms.detailScale = { value: 1 / metres };
+    shader.uniforms.detailStrength = { value: strength };
+    shader.uniforms.detailReady = d.ready;
+    shader.uniforms.detailFar = { value: fadeFar };
+    shader.vertexShader = 'varying vec3 vDetailPos;\nvarying vec3 vDetailN;\nvarying float vDetailDist;\n' + shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      vec4 dW = vec4(transformed, 1.0);
+      vec3 dN = objectNormal;
+      #ifdef USE_INSTANCING
+        dW = instanceMatrix * dW;
+        dN = mat3(instanceMatrix) * dN;
+      #endif
+      dW = modelMatrix * dW;
+      vDetailPos = dW.xyz;
+      vDetailN = normalize(mat3(modelMatrix) * dN);
+      vDetailDist = -mvPosition.z;`,
+    );
+    shader.fragmentShader = 'uniform sampler2D detailMap;\nuniform float detailScale;\nuniform float detailStrength;\nuniform float detailReady;\nuniform float detailFar;\nvarying vec3 vDetailPos;\nvarying vec3 vDetailN;\nvarying float vDetailDist;\n' + shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      {
+        vec3 an = abs(vDetailN);
+        vec2 duv = an.y > max(an.x, an.z) ? vDetailPos.xz : (an.x > an.z ? vDetailPos.zy : vDetailPos.xy);
+        float g = texture2D(detailMap, duv * detailScale).r;
+        float k = detailStrength * detailReady * (1.0 - smoothstep(detailFar * 0.35, detailFar, vDetailDist));
+        diffuseColor.rgb *= 1.0 + (g - 0.5) * 2.0 * k;
+      }`,
+    );
+  };
+  const key = mat.customProgramCacheKey?.bind(mat);
+  mat.customProgramCacheKey = () => (key ? key() : '') + `|detail:${name}`;
+  return mat;
+}

@@ -102,6 +102,15 @@ Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike thr
 - **Credits:** You keep 10% of your banked points as persistent credits, saved in the browser. They're for cosmetics later.
 - **Leaderboards:** Press Tab to switch between total score, best lap, and points per minute. The last two give late joiners something to compete for.
 
+## Bike details
+
+- **Tyres:** Grit kicks up behind the rear wheel, more when leaning or sliding. Tyre smoke and dark skid marks (which fade after about 20 s) appear when you slide, power-turn or brake hard.
+- **Sparks:** They fly when you lean far enough to scrape, grind along a wall, or land hard.
+- **Rain:** The back wheel throws up spray.
+- **Exhaust:** Lazy puffs at idle. A pop of flame on every upshift and when you lift off at speed. A flame plume and smoke trail while boosting.
+- **Body language:** The bike leans into bends (more the faster you go), dips its nose under braking, squats on landings, and the suspension chatters a little at speed.
+- **Surfaces:** The road, barriers and buildings carry faint photo-scanned grain (CC0, see `CREDITS.md`) under the toon colours.
+
 ## Sound
 
 Sound effects are real recordings, all public domain (CC0) from Freesound, credited in `CREDITS.md`.
