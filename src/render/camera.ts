@@ -10,6 +10,7 @@ export const CAMERA_PRESETS = {
   high:  { label: 'HIGH', dist: 8.5, height: 4.3, lookUp: 0.6 },
   far:   { label: 'FAR', dist: 11, height: 4.2, lookUp: 0.8 },
   sky:   { label: 'SKY', dist: 12, height: 8, lookUp: 0 },
+  first: { label: 'FIRST PERSON', dist: 0, height: 0, lookUp: 0 },
 } as const;
 export type CameraPreset = keyof typeof CAMERA_PRESETS;
 export const CAMERA_ORDER = Object.keys(CAMERA_PRESETS) as CameraPreset[];
@@ -22,6 +23,10 @@ export interface CamTarget {
   topSpeed: number;
   boosting: boolean;
   alive: boolean;
+  /** first person: the rider's eye, and the bike's (leaned) forward / up */
+  eye?: THREE.Vector3;
+  eyeFwd?: THREE.Vector3;
+  eyeUp?: THREE.Vector3;
 }
 
 export class CameraRig {
@@ -69,7 +74,16 @@ export class CameraRig {
   update(dt: number, t: CamTarget) {
     const sp = t.speed;
     const ratio = sp / Math.max(1, t.topSpeed);
-    if (t.alive) {
+    const fp = this.preset === 'first' && t.eye && t.eyeFwd && t.eyeUp;
+    this.camera.near = fp ? 0.08 : 0.3;
+    if (fp && t.alive) {
+      // helmet cam: sits at the rider's eye, looks where the bike points, rolls with the lean
+      this.dir.lerp(t.eyeFwd!, 1 - Math.exp(-25 * dt)).normalize();
+      this.up.lerp(t.eyeUp!, 1 - Math.exp(-12 * dt)).normalize();
+      this.pos.copy(t.eye!);
+      this.snapped = false;
+      this.look.copy(this.pos).addScaledVector(this.dir, 20);
+    } else if (t.alive) {
       // direction follows velocity, smoothed so swings feel dramatic, not jittery
       if (sp > 2) this.dir.lerp(t.velDir, 1 - Math.exp(-6 * dt)).normalize();
       this.up.lerp(t.up, 1 - Math.exp(-5 * dt)).normalize();
@@ -86,15 +100,16 @@ export class CameraRig {
 
     this.camera.position.copy(this.pos);
     if (this.shakeAmt > 0) {
-      this.camera.position.x += (Math.random() - 0.5) * this.shakeAmt;
-      this.camera.position.y += (Math.random() - 0.5) * this.shakeAmt;
+      const k = fp ? 0.25 : 1; // shake is gentler in first person (it's right in your face)
+      this.camera.position.x += (Math.random() - 0.5) * this.shakeAmt * k;
+      this.camera.position.y += (Math.random() - 0.5) * this.shakeAmt * k;
       this.shakeAmt = Math.max(0, this.shakeAmt - dt * 3);
     }
     this.camera.up.copy(this.up);
     this.camera.lookAt(this.look);
 
     this.fovKick = Math.max(0, this.fovKick - dt * 20);
-    const fov = 58 + Math.min(1.7, ratio) * 24 + (t.boosting ? 8 : 0) + this.fovKick;
+    const fov = (fp ? 68 : 58) + Math.min(1.7, ratio) * (fp ? 20 : 24) + (t.boosting ? 8 : 0) + this.fovKick;
     this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-5 * dt));
     this.camera.updateProjectionMatrix();
 

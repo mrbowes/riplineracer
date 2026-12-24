@@ -66,7 +66,7 @@ export const SETTINGS_SCHEMA: SettingDef[] = [
   { key: 'autoGas', type: 'toggle', label: 'AUTO GAS (PHONE)', on: 'ON', off: 'OFF', show: 'touch' },
   { key: 'camera', type: 'choice', label: 'CAMERA', options: [
     { value: 'close', label: 'CLOSE' }, { value: 'chase', label: 'CHASE' }, { value: 'high', label: 'HIGH' },
-    { value: 'far', label: 'FAR' }, { value: 'sky', label: 'SKY' },
+    { value: 'far', label: 'FAR' }, { value: 'sky', label: 'SKY' }, { value: 'first', label: 'FIRST PERSON' },
   ], show: 'all' },
   { key: 'musicVolume', type: 'range', label: 'MUSIC / SOUNDSCAPE VOLUME', min: 0, max: 1, step: 0.05, show: 'all', fmt: (v) => (v <= 0.01 ? 'OFF' : pct(v)) },
   { key: 'speedLines', type: 'toggle', label: 'SPEED LINES', on: 'ON', off: 'OFF', show: 'all' },

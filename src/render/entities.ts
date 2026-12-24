@@ -61,6 +61,33 @@ export class BikeView {
   private squashX = 0;
   private suspension = new THREE.Group();
 
+  private fpHidden: THREE.Object3D[] | null = null;
+  private fp = false;
+  /** First person: hide the rider, the canopy glass and the name tag so they don't block the view. */
+  setFirstPerson(on: boolean) {
+    if (on === this.fp) return;
+    this.fp = on;
+    if (!this.fpHidden) {
+      this.fpHidden = [];
+      const rider = this.model.getObjectByName('rider_mount');
+      if (rider) this.fpHidden.push(rider);
+      this.model.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh && !m.userData.noOutline && (m.material as THREE.Material).name === 'glass') this.fpHidden!.push(m);
+      });
+    }
+    for (const o of this.fpHidden) o.visible = !on;
+    if (this.tag) this.tag.visible = !on;
+  }
+  /** rider's eye (world), and the bike's forward / up including lean (roll scaled for comfort) */
+  eye(pos: THREE.Vector3, fwd: THREE.Vector3, up: THREE.Vector3, roll = 0.6) {
+    pos.set(0, 1.52, -0.22);
+    this.model.localToWorld(pos);
+    const q = this.model.getWorldQuaternion(new THREE.Quaternion());
+    fwd.set(0, 0, -1).applyQuaternion(q);
+    up.set(0, 1, 0).applyQuaternion(q).lerp(this.worldUp, 1 - roll).normalize();
+  }
+
   /** current lean (radians, + = leaning left) */
   get leanAngle() { return this.lean.rotation.z; }
   setAccel(a: number) { this.accel = a; }

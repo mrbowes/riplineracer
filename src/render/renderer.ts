@@ -38,6 +38,9 @@ export class GameRenderer {
   private debris!: DebrisView;
   private fx: BikeFx | null = null;
   private zoneView: ZoneView | null = null;
+  private fpEye = new THREE.Vector3();
+  private fpFwd = new THREE.Vector3();
+  private fpUp = new THREE.Vector3();
   private seenDestruction = -1;
   private world!: World;
   focusId: number | null = null;
@@ -230,11 +233,15 @@ export class GameRenderer {
 
     const focus = this.focusId !== null ? world.bike(this.focusId) : undefined;
     const fv = focus && this.bikes.get(focus.id);
+    const fpOn = this.rig.preset === 'first';
+    for (const [id, v] of this.bikes) v.setFirstPerson(fpOn && id === this.focusId && focus?.state === 'racing');
     if (focus && fv) {
+      if (fpOn) fv.eye(this.fpEye, this.fpFwd, this.fpUp);
       this.rig.update(dt, {
         pos: fv.worldPos, velDir: fv.worldVelDir, up: fv.worldUp,
         speed: Math.hypot(focus.vs, focus.vd), topSpeed: focus.stats.topSpeed,
         boosting: focus.boostTimer > 0 || focus.boosting, alive: focus.state === 'racing',
+        ...(fpOn ? { eye: this.fpEye, eyeFwd: this.fpFwd, eyeUp: this.fpUp } : {}),
       });
     }
     // time of day: lights, sky, fog, glow, exposure, bloom

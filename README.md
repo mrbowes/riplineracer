@@ -102,6 +102,10 @@ Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike thr
 - **Credits:** You keep 10% of your banked points as persistent credits, saved in the browser. They're for cosmetics later.
 - **Leaderboards:** Press Tab to switch between total score, best lap, and points per minute. The last two give late joiners something to compete for.
 
+## First person
+
+Press **C** until you reach **FIRST PERSON**, or pick it under **Settings → Camera**. The camera sits in the rider's helmet, looking over the cowl and rolling with your lean (toned down a little for comfort). The rider and windscreen are hidden so they don't block the view. The ripline aims at the crosshair as usual.
+
 ## Bike details
 
 - **Tyres:** Grit kicks up behind the rear wheel, more when leaning or sliding. Tyre smoke and dark skid marks (which fade after about 20 s) appear when you slide, power-turn or brake hard.
