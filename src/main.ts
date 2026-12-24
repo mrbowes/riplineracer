@@ -70,6 +70,7 @@ async function boot() {
     game.input.settings = st;
     if (game.renderer.rig.preset !== st.camera) { game.renderer.rig.preset = st.camera; game.renderer.rig.snap(); }
     game.renderer.rig.speedLines = st.speedLines;
+    game.renderer.mirrorMode = st.mirror;
     game.audio.setMusicVolume(st.musicVolume);
     touch?.applyMode();
   };

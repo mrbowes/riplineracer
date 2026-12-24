@@ -12,6 +12,7 @@ import { buildTrackMesh } from './trackMesh';
 import { DebrisView } from './debris';
 import { BikeFx } from './bikefx';
 import { ZoneView } from './zone';
+import { RearMirror, MirrorMode } from './mirror';
 import { ArenaWorld } from '../sim/arenaWorld';
 import { CONFIG } from '../sim/config';
 import { Environment } from './environment';
@@ -38,6 +39,8 @@ export class GameRenderer {
   private debris!: DebrisView;
   private fx: BikeFx | null = null;
   private zoneView: ZoneView | null = null;
+  private mirror: RearMirror | null = null;
+  mirrorMode: MirrorMode = 'first';
   private fpEye = new THREE.Vector3();
   private fpFwd = new THREE.Vector3();
   private fpUp = new THREE.Vector3();
@@ -253,6 +256,19 @@ export class GameRenderer {
     this.renderer.toneMappingExposure = P.exposure * L.exposure;
     this.bloom.strength = (P.id === 'coastal' ? 0.08 : 0.3) + L.glow * (P.id === 'coastal' ? (world.track.tunnel ? 0.15 : 0.4) : 0.6);
     this.env.update(time, this.rig.camera.position);
-    if (present) this.composer.render(dt);
+    if (present) {
+      this.composer.render(dt);
+      // rear-view mirror (first person by default)
+      const want = this.mirrorMode === 'always' || (this.mirrorMode === 'first' && fpOn);
+      if (want || this.mirror) {
+        this.mirror ??= new RearMirror(this.container);
+        this.mirror.visible = want && !!fv && focus?.state === 'racing';
+        if (this.mirror.visible && fv) {
+          if (!fpOn) fv.eye(this.fpEye, this.fpFwd, this.fpUp);
+          this.mirror.aim(this.fpEye, this.fpFwd, this.fpUp);
+        }
+        this.mirror.render(this.renderer, this.scene);
+      }
+    }
   }
 }

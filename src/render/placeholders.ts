@@ -330,7 +330,7 @@ export function makeBike(style: string): THREE.Group {
   const belly = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.2, 1.5), dark); belly.position.set(0, 0.46, 0.05); root.add(belly);
   // big rounded front cowl + canopy
   const cowl = new THREE.Mesh(new THREE.SphereGeometry(0.5, 20, 14), paint);
-  cowl.scale.set(0.95, 0.9, 1.55); cowl.position.set(0, 0.86, -0.78); root.add(cowl);
+  cowl.scale.set(0.95, 0.9, 1.55); cowl.position.set(0, 0.86, -0.78); cowl.name = 'cowl'; root.add(cowl);
   const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), glass);
   canopy.scale.set(0.9, 0.75, 1.45); canopy.position.set(0, 1.02, -0.62); canopy.rotation.x = -0.18; root.add(canopy);
   const nose = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.3), dark); nose.position.set(0, 0.68, -1.5); root.add(nose);
@@ -387,6 +387,50 @@ export function makeRider(): THREE.Group {
     shin.position.set(side * 0.27, -0.12, 0.28); shin.rotation.x = -0.9; root.add(shin);
     const boot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.24), boots);
     boot.position.set(side * 0.28, -0.3, 0.42); root.add(boot);
+  }
+  return root;
+}
+
+/**
+ * First-person cockpit: slim instrument pod, clip-on bars, and the rider's
+ * forearms and gloved hands. Only shown in first person (replaces the big cowl).
+ * `bars` turns with the steering; `speedBar` / `boostBar` scale with speed / boost.
+ */
+export function makeCockpit(sleeve: THREE.Material, skin: THREE.Material): THREE.Group {
+  const root = new THREE.Group(); root.name = 'cockpit';
+  const dark = toon({ color: 0x1c1a22 });
+  const trim = toon({ color: 0x3a3644 });
+  const glove = toon({ color: 0x17151c });
+  const knuckle = toon({ color: 0x2a2732 });
+  const screen = toon({ color: 0x0b1a22, emissive: 0x0b1a22 });
+  const cyan = toon({ color: 0x7fe8ff, emissive: 0x3fd8ff, emissiveIntensity: 1.4 });
+  const amber = toon({ color: 0xffc070, emissive: 0xff9a30, emissiveIntensity: 1.4 });
+  // instrument pod
+  const pod = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.16), dark); pod.position.set(0, 1.2, -0.92); pod.rotation.x = 0.5; root.add(pod);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.1), screen); face.position.set(0, 1.235, -0.9); face.rotation.x = -1.07; root.add(face);
+  const speedBar = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.018), cyan); speedBar.name = 'speedBar';
+  speedBar.geometry.translate(0.12, 0, 0); speedBar.position.set(-0.12, 1.244, -0.885); speedBar.rotation.x = -1.07; root.add(speedBar);
+  const boostBar = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.01), amber); boostBar.name = 'boostBar';
+  boostBar.geometry.translate(0.12, 0, 0); boostBar.position.set(-0.12, 1.236, -0.91); boostBar.rotation.x = -1.07; root.add(boostBar);
+  // bars + hands (turn with the steering around the head stock)
+  const bars = new THREE.Group(); bars.name = 'bars'; bars.position.set(0, 1.17, -0.84); root.add(bars);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.1, 8), trim); stem.position.set(0, 0.02, 0); bars.add(stem);
+  for (const side of [-1, 1]) {
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.26, 6), trim);
+    bar.rotation.z = Math.PI / 2; bar.rotation.y = side * 0.25; bar.position.set(side * 0.15, 0.04, 0.03); bars.add(bar);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 8), dark);
+    grip.rotation.z = Math.PI / 2; grip.position.set(side * 0.28, 0.05, 0.07); bars.add(grip);
+    // gloved hand wrapped round the grip
+    const hand = new THREE.Group(); hand.position.set(side * 0.28, 0.06, 0.07); bars.add(hand);
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.055, 0.085), glove); palm.position.set(0, 0.02, 0.005); hand.add(palm);
+    const fingers = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.035, 0.05), knuckle); fingers.position.set(0, 0.0, -0.045); fingers.rotation.x = 0.6; hand.add(fingers);
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.06), glove); thumb.position.set(-side * 0.055, 0.03, -0.02); thumb.rotation.y = side * 0.5; hand.add(thumb);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.045, 0.06, 8), glove); cuff.rotation.x = Math.PI / 2 - 0.5; cuff.position.set(0, 0.04, 0.07); hand.add(cuff);
+    // forearm running back toward the rider (out of frame)
+    // forearm dropping back and down toward the rider's elbows (leaves the frame at the bottom corners)
+    const arm = new THREE.Group(); arm.position.set(0, 0.05, 0.08); arm.rotation.set(-1.05, side * 0.35, 0); hand.add(arm);
+    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.03, 0.3, 8), skin); fore.position.y = -0.15; arm.add(fore);
+    const sleeveM = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.046, 0.16, 8), sleeve); sleeveM.position.y = -0.36; arm.add(sleeveM);
   }
   return root;
 }

@@ -104,7 +104,9 @@ Pick **FLY** on the start screen (or open `?mode=fly`). You ride a hoverbike thr
 
 ## First person
 
-Press **C** until you reach **FIRST PERSON**, or pick it under **Settings → Camera**. The camera sits in the rider's helmet, looking over the cowl and rolling with your lean (toned down a little for comfort). The rider and windscreen are hidden so they don't block the view. The ripline aims at the crosshair as usual.
+Press **C** until you reach **FIRST PERSON**, or pick it under **Settings → Camera**. The camera sits in the rider's helmet, looking over the cowl and rolling with your lean (toned down a little for comfort). The big front cowl is swapped for a slim cockpit: an instrument pod with speed and boost bars, clip-on handlebars that turn with your steering, and your gloved hands and forearms. The ripline aims at the crosshair as usual.
+
+A **rear-view mirror** sits at the top of the screen in first person. Under **Settings → Rear-view mirror** you can show it always, only in first person, or never.
 
 ## Bike details
 

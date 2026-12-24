@@ -5,8 +5,8 @@ import { Track } from '../sim/track';
 import { World } from '../sim/world';
 import { Bike, Loot } from '../sim/types';
 import { Assets, tintBike } from './assets';
-import { makeLabel } from './placeholders';
-import { addOutlines } from './materials';
+import { makeLabel, makeCockpit } from './placeholders';
+import { addOutlines, toon } from './materials';
 import { P, hexNum } from './palette';
 
 export interface Pose { s: number; d: number; h: number; heading: number; pitch?: number }
@@ -71,6 +71,8 @@ export class BikeView {
       this.fpHidden = [];
       const rider = this.model.getObjectByName('rider_mount');
       if (rider) this.fpHidden.push(rider);
+      const cowl = this.model.getObjectByName('cowl');
+      if (cowl) this.fpHidden.push(cowl);
       this.model.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.isMesh && !m.userData.noOutline && (m.material as THREE.Material).name === 'glass') this.fpHidden!.push(m);
@@ -78,6 +80,28 @@ export class BikeView {
     }
     for (const o of this.fpHidden) o.visible = !on;
     if (this.tag) this.tag.visible = !on;
+    if (on && !this.cockpit) {
+      // sleeves/skin come from the rider so outfit cosmetics carry over
+      let sleeve: THREE.Material = toon({ color: 0xf2f2f2 }), skin: THREE.Material = toon({ color: 0xc99a7a });
+      this.model.traverse((o) => {
+        const m = o as THREE.Mesh; const mt = m.isMesh ? (m.material as THREE.Material) : null;
+        if (mt?.name === 'jacket') sleeve = mt; if (mt?.name === 'skin') skin = mt;
+      });
+      this.cockpit = makeCockpit(sleeve, skin);
+      addOutlines(this.cockpit, 0.006);
+      this.model.add(this.cockpit);
+    }
+    if (this.cockpit) this.cockpit.visible = on;
+  }
+  private cockpit: THREE.Group | null = null;
+  /** first-person extras: bars turn with the steering, the dash shows speed and boost */
+  private updateCockpit(b: Bike, speed: number) {
+    if (!this.cockpit || !this.fp) return;
+    const bars = this.cockpit.getObjectByName('bars');
+    if (bars) bars.rotation.y += (-b.steerVisual * 0.22 - bars.rotation.y) * 0.3;
+    const sb = this.cockpit.getObjectByName('speedBar'), bb = this.cockpit.getObjectByName('boostBar');
+    if (sb) sb.scale.x = Math.max(0.02, Math.min(1, speed / Math.max(1, b.stats.topSpeed * 1.3)));
+    if (bb) bb.scale.x = Math.max(0.02, b.boostTank);
   }
   /** rider's eye (world), and the bike's forward / up including lean (roll scaled for comfort) */
   eye(pos: THREE.Vector3, fwd: THREE.Vector3, up: THREE.Vector3, roll = 0.6) {
@@ -223,6 +247,7 @@ export class BikeView {
     this.squashX += this.squashV * dt;
     const chatter = b.grounded && speed > 20 ? Math.sin(time * 37 + this.color) * 0.006 * fast : 0;
     this.suspension.position.y = Math.max(-0.25, this.squashX * 0.12) + chatter;
+    this.updateCockpit(b, speed);
 
     for (const w of this.wheels) w.rotation.x -= (speed / 0.45) * dt;
     const boosting = b.boostTimer > 0 || b.boosting;

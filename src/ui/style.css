@@ -310,3 +310,6 @@ body.touch #derby-banner small { font-size: 16px; }
 
 #version { position: fixed; right: 10px; bottom: 6px; font-family: var(--body); font-size: 14px; opacity: 0.6; pointer-events: none; z-index: 5; }
 body.touch #version { font-size: 11px; }
+
+/* rear-view mirror frame (the image itself is drawn on the canvas underneath) */
+#mirror-frame { position: absolute; border: 3px solid #1c1a22; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.35), inset 0 0 0 1px rgba(255,255,255,0.25); pointer-events: none; z-index: 2; }

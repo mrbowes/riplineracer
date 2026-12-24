@@ -20,6 +20,8 @@ export interface Settings {
   autoGas: boolean;
   camera: CameraPreset;
   speedLines: boolean;
+  /** rear-view mirror: in first person only, always, or never */
+  mirror: 'first' | 'always' | 'off';
   palette: 'coastal' | 'neon';
   /** Ripline buttons: hold to stay latched, or press once to latch / again to let go */
   ripMode: 'hold' | 'toggle';
@@ -40,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoGas: true,
   camera: 'chase',
   speedLines: true,
+  mirror: 'first',
   palette: 'coastal',
   ripMode: 'hold',
   shadows: 'auto',
@@ -69,6 +72,7 @@ export const SETTINGS_SCHEMA: SettingDef[] = [
     { value: 'far', label: 'FAR' }, { value: 'sky', label: 'SKY' }, { value: 'first', label: 'FIRST PERSON' },
   ], show: 'all' },
   { key: 'musicVolume', type: 'range', label: 'MUSIC / SOUNDSCAPE VOLUME', min: 0, max: 1, step: 0.05, show: 'all', fmt: (v) => (v <= 0.01 ? 'OFF' : pct(v)) },
+  { key: 'mirror', type: 'choice', label: 'REAR-VIEW MIRROR', options: [{ value: 'first', label: 'FIRST PERSON' }, { value: 'always', label: 'ALWAYS' }, { value: 'off', label: 'OFF' }], show: 'all' },
   { key: 'speedLines', type: 'toggle', label: 'SPEED LINES', on: 'ON', off: 'OFF', show: 'all' },
   { key: 'shadows', type: 'choice', label: 'SHADOWS (reloads the page)', options: [{ value: 'auto', label: 'AUTO' }, { value: 'on', label: 'ON' }, { value: 'off', label: 'OFF (faster)' }], show: 'all' },
   { key: 'palette', type: 'choice', label: 'COLOR PALETTE (reloads the page)', options: [{ value: 'coastal', label: 'COASTAL PASTEL' }, { value: 'neon', label: 'NEON NIGHT' }], show: 'all' },
